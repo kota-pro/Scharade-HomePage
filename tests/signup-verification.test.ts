@@ -10,6 +10,7 @@ import { requestSignupCode, confirmSignupEmail, validSignupEmail, SignupVerifica
 import { POST } from "../src/pages/api/auth/signup.ts";
 import { verifyPasswordAsync } from "../src/lib/passwords.ts";
 import { createReviewSignature, verifyReviewSignature } from "../src/lib/signupReview.ts";
+import { changeContent, contentDocument, publishedMembershipRules } from "../src/lib/siteContent.ts";
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "scharade-signup-test-"));
 const originalFetch = globalThis.fetch, originalTransport = nodemailer.createTransport;
@@ -20,6 +21,7 @@ let cmsCreated = 0, cmsDeleted = 0, reviews = 0;
 beforeEach(() => {
   Object.assign(process.env, { DATA_DIR: directory, GMAIL_PASS: "synthetic-no-network", SIGNUP_REVIEW_SECRET: "synthetic-review-secret-at-least-32-characters", SITE_URL: "https://scharade.jp", MICROCMS_SERVICE_DOMAIN: "synthetic", MICROCMS_SERVER_API_KEY: "synthetic-write" });
   writeData("users.json", []); writeData("rate-limit.json", {}); writeData("signup-verifications.json", []);
+  writeData("site-content.json", { schemaVersion: 1, pages: {} });
   deliveries.clear(); cmsCreated = 0; cmsDeleted = 0; reviews = 0;
   nodemailer.createTransport = (() => ({ sendMail: async (message: any) => {
     if (message.to === "contact@scharade.jp") { reviews++; return { accepted: [message.to] }; }
@@ -49,6 +51,38 @@ async function challenge(email: string) {
 function isVerificationError(status: number, restart: boolean) {
   return (error: any) => error instanceof SignupVerificationError && error.status === status && error.restart === restart;
 }
+test("published rules are checked before sending a code and before consuming it or creating an account", async () => {
+  const email = "membership-rules@example.invalid";
+  assert.equal(publishedMembershipRules(), null);
+  const first = await changeContent("membershipRules", "publish", 0, null, "staff");
+  assert.equal(first.previous, null);
+  const initialVersion = publishedMembershipRules()!.version;
+  const requestCode = (membershipRulesConfirmed: unknown, membershipRulesVersion: string) => signup({ action: "request-code", email, membershipRulesConfirmed, membershipRulesVersion });
+  assert.equal((await requestCode(false, initialVersion)).status, 400);
+  assert.equal((await requestCode("true", initialVersion)).status, 400);
+  assert.equal((await requestCode(true, "")).status, 409);
+  assert.equal(deliveries.size, 0);
+  const tokenResponse = await requestCode(true, initialVersion);
+  assert.equal(tokenResponse.status, 200);
+  const { verificationToken } = await tokenResponse.json();
+  const registration = { ...details(email), verificationToken, code: deliveries.get(email) };
+  assert.equal((await signup(registration)).status, 400);
+
+  const draft = contentDocument("membershipRules").draft;
+  draft.sections[0].subsections[0].text += " 改訂済み";
+  await changeContent("membershipRules", "save", first.revision, draft, "staff");
+  assert.equal(publishedMembershipRules()!.version, initialVersion);
+  await changeContent("membershipRules", "publish", first.revision + 1, null, "staff");
+  const version = publishedMembershipRules()!.version;
+  assert.notEqual(version, initialVersion);
+  const stale = await signup({ ...registration, membershipRulesConfirmed: true, membershipRulesVersion: initialVersion });
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).membershipRulesChanged, true);
+  assert.equal(cmsCreated, 0);
+  assert.equal((await signup({ ...registration, membershipRulesConfirmed: true, membershipRulesVersion: version })).status, 200);
+  const account = readUsers()[0];
+  assert.deepEqual(account.membershipRulesConfirmation, { version, confirmedAt: account.createdAt });
+});
 test("request responses do not consult accounts or CMS before mailbox ownership and take a uniform minimum time", async () => {
   // Corrupt account data would throw if the public request path consulted it.
   fs.writeFileSync(path.join(directory, "users.json"), "synthetic-invalid-json");

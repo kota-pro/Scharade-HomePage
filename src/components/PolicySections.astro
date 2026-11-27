@@ -1,0 +1,28 @@
+---
+import PolicyBody from "./PolicyBody.astro";
+import type { PolicySection } from "../data/siteDefaults";
+import "../styles/Policy.css";
+
+interface Props { sections: PolicySection[]; idPrefix: string; disclaimer?: boolean }
+const { sections, idPrefix, disclaimer = false } = Astro.props;
+---
+
+<div class="policy-sections">
+    {sections.map((section, index) => (
+        <section class="disclaim_container" aria-labelledby={`${idPrefix}-section-${index}`}>
+            <h2 id={`${idPrefix}-section-${index}`}>{section.title}</h2>
+            <PolicyBody text={section.text} html={section.textHtml} {disclaimer} />
+            {section.subsections.map(subsection => <>
+                <h3>{subsection.title}</h3>
+                <PolicyBody text={subsection.text} html={subsection.textHtml} {disclaimer} />
+            </>)}
+        </section>
+    ))}
+    {disclaimer && (
+    <section class="disclaim_container" aria-labelledby="disclaimer-error-reports">
+        <h2 id="disclaimer-error-reports">エラーの自動報告</h2>
+        <p>障害の調査と改善のため、エラー番号、発生日時、ページの種類、ブラウザー・端末の種類、通信や文字表示の失敗状況を運営窓口へ自動報告します。入力した文章・氏名・メールアドレス・写真・パスワード・確認コード・Cookieは報告に含めません。URLの識別情報や検索条件も除いて送信します。</p>
+        <p>サイト内の送信待ちは最大7日間、送信済みの通知記録は24時間を目安に保持します。運営窓口に届いたメールは障害調査に使用します。<a class="href-anchor" href="/Errors">エラー番号の案内</a>も参照してください。</p>
+    </section>
+    )}
+</div>

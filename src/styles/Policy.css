@@ -1,0 +1,137 @@
+.policy-sections { min-width: 0; }
+.policy-sections .disclaim_container {
+    display:flex;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    padding-left: 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    position: relative;
+    margin-top: 15px;
+    margin-bottom: 15px;
+}
+
+.policy-sections .disclaim_container:not(:last-child){
+    margin-bottom: 60px;
+}
+
+.policy-sections .disclaim_container::after{
+    content:'';
+    display:block;
+    width:1px;
+    height: calc(100% + 30px);
+    background:#000;
+    position: absolute;
+    top: -15px;
+    left: 0;
+}
+
+.policy-sections .disclaim_container h2{
+    color:#000;
+    font-family:YakuHanMP, "Zen Old Mincho", serif;
+    font-size:32px;
+    font-style:normal;
+    font-weight: 400;
+    line-height:1.6;
+    letter-spacing: 4.8px;
+    margin-bottom: 40px;
+}
+
+.policy-sections .disclaim_container h3{
+    color:#000;
+    font-family:YakuHanRP, "Zen Kurenaido", sans-serif;
+    font-size:20px;
+    font-style:normal;
+    font-weight:400;
+    line-height:1.7;
+    letter-spacing: 3px;
+    margin-bottom:15px;
+}
+
+.policy-sections .disclaim_container p + h3 {
+    margin-top: 24px;
+}
+
+.policy-sections .disclaim_container p{
+    color: #000;
+    font-family: YakuHanRP, "Zen Kurenaido", sans-serif;
+    font-size: 16px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1.9;
+    letter-spacing: 2.4px;
+    overflow-wrap: anywhere;
+}
+
+.policy-sections .disclaim_container p:not(:last-child) {
+    margin-bottom: 15px;
+}
+
+.policy-sections .disclaim_container a {
+    position: relative;
+    cursor: pointer;
+}
+
+.policy-sections .disclaim_container a::after {
+    position: absolute;
+    left: 0px;
+    right: 0px;
+    content: '';
+    width: 100%;
+    height: 1px;
+    background: #000000;
+    bottom: 0px;
+    transform: scale(0, 1);
+    transform-origin: center top;
+    transition: transform 0.3s;
+}
+
+.policy-sections .disclaim_container a:is(:hover, :focus-visible)::after {
+    transform: scale(1, 1);
+}
+
+.policy-sections .disclaim_container a:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+    .policy-sections .disclaim_container {
+        padding-left: 15px;
+        margin-top: 12px;
+        margin-bottom: 12px;
+    }
+
+    .policy-sections .disclaim_container::after {
+        height: calc(100% + 24px);
+        top: -12px;
+    }
+
+    .policy-sections .disclaim_container h2 {
+        font-size: 25px;
+        letter-spacing: 3px;
+        margin-bottom: 24px;
+    }
+
+    .policy-sections .disclaim_container h3 {
+        font-size: 20px;
+        letter-spacing: 1px;
+        margin-bottom: 10px;
+    }
+
+    .policy-sections .disclaim_container p {
+        font-size: 14px;
+        letter-spacing: 1.6px;
+        line-height: 1.7;
+    }
+
+    .policy-sections .disclaim_container p:not(:last-child) {
+        margin-bottom: 12px;
+    }
+}
+
+.policy-sections .site-rich-body { width: 100%; }
+.policy-sections .site-rich-body + h3 { margin-top: 24px; }
+.policy-sections .site-rich-body p:last-child { margin-bottom: 0; }

@@ -6,6 +6,7 @@ import "../styles/UA+reset.css";
 import "../styles/Gallery.css";
 import { getGalleryAlbums, galleryAlbumAllowed, type GalleryAlbum } from "../lib/galleryCatalog";
 import GalleryAlbumCard from "../components/GalleryAlbumCard.astro";
+import SiteBody from "../components/SiteBody.astro";
 import {
   GALLERY_CATEGORY_LABELS,
   GALLERY_CATEGORY_ORDER,
@@ -14,6 +15,7 @@ import {
 
 let albums: GalleryAlbum[] = [];
 let apiError = "";
+const content = getContent("gallery", Astro.locals.preview);
 
 try {
   albums = (await getGalleryAlbums()).filter(album => galleryAlbumAllowed(album, Astro.locals.user));
@@ -65,7 +67,7 @@ const getAlbumsForYearAndCategory = (
   </Fragment>
   <Fragment slot="body-slot">
     <div class="explanation-area">
-      <p>{getContent("gallery", Astro.locals.preview).introduction}</p>
+      <SiteBody text={content.introduction} html={content.introductionHtml} plain="text" />
     </div>
     {
       apiError ? (

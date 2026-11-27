@@ -18,7 +18,7 @@ import PrivateMobileNav from "../components/PrivateMobileNav.astro";
 import Help from '../components/Help.astro';
 import AdminViewBanner from '../components/AdminViewBanner.astro';
 import { breadcrumbsFor, type BreadcrumbItem } from "../lib/breadcrumbs";
-import { getContent, isPageKey } from "../lib/siteContent";
+import { getContent, isPageKey, publishedMembershipRules } from "../lib/siteContent";
 import { photoVisitor } from "../lib/photoVisitor";
 interface Props {
   title?: string;
@@ -41,14 +41,16 @@ const needsPhotoViewer = Astro.url.pathname === "/" || /^\/(?:Portfolio|Gallery)
 // Issue the anonymous identity with HTML, before simultaneous state/EXIF requests.
 // Read-only requests never replace a visitor cookie while a first like is saving.
 if (needsPhotoViewer) photoVisitor({ cookies: Astro.cookies, url: Astro.url });
-const editorKey = Astro.url.searchParams.get("editor") ?? "";
+const membershipRulesLive = Boolean(publishedMembershipRules());
+const preview = Astro.locals.preview || Astro.locals.membershipRulesPreview;
+const editorKey = Astro.locals.membershipRulesPreview ? "membershipRules" : Astro.url.searchParams.get("editor") ?? "";
 const editorLink = isPageKey(editorKey)
   ? `/Admin/content/${editorKey}`
   : "/Admin";
 
 const googleMapsApiKey = import.meta.env.PUBLIC_GOOGLE_MAPS_API_KEY;
 const needsMaps = Astro.url.pathname === "/About_us";
-const appShell = Astro.locals.appShell && !Astro.locals.preview;
+const appShell = Astro.locals.appShell && !preview;
 const memberHome = Boolean(memberArea && ["/Member", "/Management", "/Dashboard", "/Member/manage", "/Admin"].includes(Astro.url.pathname.replace(/\/$/, "")));
 ---
 
@@ -90,9 +92,9 @@ const memberHome = Boolean(memberArea && ["/Member", "/Management", "/Dashboard"
 		)}
 	</head>
 	<body data-member-area={memberArea} data-member-home={memberHome ? "1" : undefined} data-app-shell={appShell ? "1" : undefined} data-app-client={Astro.locals.appShell ? "1" : undefined} data-error-report-route={Astro.routePattern}>
-		{!appShell && <Header />}
+		{!appShell && <Header {membershipRulesLive} />}
         <AdminViewBanner />
-        {Astro.locals.preview && <aside class="preview-banner"><strong>下書きのプレビュー</strong> この内容はまだ公開されていません。 <a href={editorLink}>編集画面へ戻る</a></aside>}
+        {preview && <aside class="preview-banner"><strong>下書きのプレビュー</strong> この内容はまだ公開されていません。 <a href={editorLink}>編集画面へ戻る</a></aside>}
         {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
 		<main id="main-content">
 		<slot name="main-slot" />
@@ -107,7 +109,7 @@ const memberHome = Boolean(memberArea && ["/Member", "/Management", "/Dashboard"
 		</div>
 		<div><slot name="setting-none" /></div>
 		</main>
-		{!appShell && <Footer />}
+		{!appShell && <Footer {membershipRulesLive} />}
 		{memberArea && !Astro.locals.appShell && Astro.locals.user?.approved && <PrivateMobileNav />}
 		{needsPhotoViewer && <PhotoDialog />}
 		{Astro.locals.user?.approved && <PhotoNotifications />}

@@ -27,6 +27,7 @@ export type User = {
   mustResetPassword?: boolean;
   portfolioName?: string;
   createdAt: string;
+  membershipRulesConfirmation?: { version: string; confirmedAt: string };
   providers: {
     credentials?: true;
     instagram?: { id: string; username?: string };

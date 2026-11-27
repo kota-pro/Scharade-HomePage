@@ -2,28 +2,36 @@
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import {
   contentDocument,
+  canEditSiteContent,
   isPageKey,
+  pageContentDefaults,
   pageDefinitions,
 } from "../../../lib/siteContent";
-import { siteDefaults } from "../../../data/siteDefaults";
 import HomePhotoPicker from "../../../components/HomePhotoPicker.astro";
+import BlogRichEditor from "../../../components/BlogRichEditor.astro";
+import { managementBodyOptions } from "../../../lib/blogManagement";
+import { isExecutive } from "../../../lib/roles";
 const key = Astro.params.key ?? "";
 if (!isPageKey(key)) return Astro.redirect("/404");
+if (!canEditSiteContent(Astro.locals.user, key)) return Astro.redirect("/403");
 const page = pageDefinitions[key];
 const document = contentDocument(key);
+const staff = key === "membershipRules" && !isExecutive(Astro.locals.user);
 const initial = JSON.stringify({
   key,
   document,
-  defaults: siteDefaults[key],
+  defaults: pageContentDefaults(key),
   preview: `${page.path}?preview=draft`,
 }).replace(/</g, "\\u003c");
 ---
 
 <AdminLayout
   title={`${page.title}の編集`}
+  heading={staff ? "Management" : "Admin"}
+  memberArea={staff ? "staff" : "admin"}
   breadcrumbs={[
     { label: "Home", href: "/" },
-    { label: "管理画面", href: "/Admin" },
+    { label: staff ? "Management" : "管理画面", href: staff ? "/Management" : "/Admin" },
     { label: "ページ編集" },
     { label: page.title },
   ]}
@@ -51,6 +59,7 @@ const initial = JSON.stringify({
         </p>
       )
     }
+    {key === "membershipRules" && !document.publishedAt && <p>初期下書きは2026年11月作成の規約草案です。初回公開後、新規登録で会員規約の確認が必須になります。</p>}
     <p class="admin-help">
       文章中の「{"{{feeHalfYear}}"}」「{"{{feeAnnual}}"}」「{
         "{{entranceFee}}"
@@ -70,6 +79,10 @@ const initial = JSON.stringify({
     </div>
     <p id="editor-status" role="status" aria-live="polite"></p>
   </form>
+  {key !== "common" && <>
+    <template id="site-body-editor-block"><BlogRichEditor body="" options={managementBodyOptions} siteMode="block" /></template>
+    <template id="site-body-editor-inline"><BlogRichEditor body="" options={managementBodyOptions} siteMode="inline" /></template>
+  </>}
   {key === "home" && <HomePhotoPicker />}
   <dialog id="publish-confirm" class="admin-dialog">
     <h2>この内容を公開しますか？</h2><p>
@@ -98,4 +111,9 @@ const initial = JSON.stringify({
     set:html={initial}
   />
 </AdminLayout>
+<style is:global>
+  #content-editor [data-site-body-mode] .blog-rich { margin: 0; }
+  #content-editor [data-site-body-mode="block"] .blog-rich:not([data-expanded]) .blog-rich-body { height: clamp(144px, 24dvh, 240px); }
+  #content-editor [data-site-body-mode="inline"] .blog-rich:not([data-expanded]) .blog-rich-body { height: auto; min-height: 90px; max-height: 180px; }
+</style>
 <script src="../../../scripts/contentEditor.ts"></script>

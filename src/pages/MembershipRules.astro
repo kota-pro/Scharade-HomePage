@@ -1,0 +1,9 @@
+---
+import PolicyPage from "../components/PolicyPage.astro";
+import { getContent, publishedMembershipRules } from "../lib/siteContent";
+
+const rules = Astro.locals.membershipRulesPreview ? getContent("membershipRules", true) : publishedMembershipRules();
+if (!rules) return Astro.rewrite("/404");
+---
+
+<PolicyPage title="Membership Rules" description="写団シャレードの会員規約をご案内します。" sections={rules.sections} membership />

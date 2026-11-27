@@ -2,7 +2,8 @@
 import Layout from "../layouts/Layout.astro";
 import "../styles/UA+reset.css";
 import SiteImage from "../components/SiteImage.astro";
-import {getContent, contentText} from "../lib/siteContent";
+import SiteBody from "../components/SiteBody.astro";
+import {getContent} from "../lib/siteContent";
 import {siteImage} from "../utils/siteImage";
 import crypto from "node:crypto";
 const content=getContent("about",Astro.locals.preview);
@@ -40,7 +41,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
 </Fragment>
 <Fragment slot="body-slot">
 <style is:inline set:html={equipmentAnimations}/>
-    <div class="explanation-about-us"><p>{content.introduction.split("\n").map((line,i) => <>{i > 0 && <br/>}{line}</>)}<br/><br/><br/><a class="href-anchor" href="/Contact">{content.contactText}</a></p>
+    <div class="explanation-about-us"><SiteBody text={content.introduction} html={content.introductionHtml}><br/><br/><br/><a class="href-anchor" href="/Contact"><SiteBody tag="span" mode="inline" plain="text" text={content.contactText} html={content.contactTextHtml} /></a></SiteBody>
     </div>
     <div class="information">
         <div class="contents-title a-anchor" id="information-title"><h1>Information</h1></div>
@@ -136,7 +137,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             {group.map((entry,j) => <div class="card-cover" id={`card-${cardIds[groupOffsets[i]+j] ?? "extra-"+j}`} tabindex="0" style={`background-image:url(${siteImage(entry.image,960)});`}>
              <div class="card-contents" id={i === 0 && j === 0 ? "card-apr-may-contents" : undefined}>
               <h2>{entry.month}</h2><h1>{entry.title.split("\n").map((line,k) => <>{k > 0 && <br/>}{line}</>)}</h1>
-              <div class="card-textbox"><p>{entry.text.split("\n").map((line,k) => <>{k > 0 && <br/>}{line}</>)}</p></div>
+              <div class="card-textbox"><SiteBody text={entry.text} html={entry.textHtml} /></div>
              </div>
             </div>)}
             {i === 4 && !group.length && <div class="card-cover" id="card-others" tabindex="0" style="background-image:url(/media/site/annual_schedule/others.webp)"><div class="card-contents" id="card-others-contents"><p>Now in production...</p><div class="card-textbox"><p>Now in production...</p></div></div></div>}
@@ -155,14 +156,14 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
           <div class="equipment-image"><div class="image-container">
            {equipment.photos.map((photo,j) => <section id={`image${i+1}${String.fromCharCode(97+j)}`} style={`position:${j === 0 ? "relative" : "absolute"};${equipment.photos.length === 5 ? "" : "animation-name:equipmentSlide"+i+";"}animation-duration:${equipment.photos.length*5}s;animation-delay:${j === 0 ? 0 : -equipment.photos.length*5+j*5}s;${equipment.photos.length === 1 ? "animation:none" : ""}`}><SiteImage src={photo.image} alt={photo.alt || equipment.title} sizes="(max-width:768px) 65vw, 400px"/></section>)}
           </div></div>
-          <div class="equipment-description"><h1>No.{i+1}</h1><h2>{equipment.title.split("\n").map((line,j) => <>{j > 0 && <br/>}{line}</>)}</h2><p>{equipment.text.split("\n").map((line,j) => <>{j > 0 && <br/>}{line}</>)}</p></div>
+          <div class="equipment-description"><h1>No.{i+1}</h1><h2>{equipment.title.split("\n").map((line,j) => <>{j > 0 && <br/>}{line}</>)}</h2><SiteBody text={equipment.text} html={equipment.textHtml} /></div>
          </div>)}
         </div>
     </div>
     <div class="FAQs">
         <div class="contents-title a-anchor" id="faqs-title"><h1>FAQs</h1></div>
         <div class="faqs-container">
-         {content.faqs.map((faq,i) => <section class="faq"><h1>Q{i+1}</h1><h2>{faq.question}</h2><p>{contentText(faq.answer,common).split("\n").map((line,j) => <>{j > 0 && <br/>}{line}</>)}</p></section>)}
+         {content.faqs.map((faq,i) => <section class="faq"><h1>Q{i+1}</h1><h2>{faq.question}</h2><SiteBody text={faq.answer} html={faq.answerHtml} {common} /></section>)}
         </div>
     </div>
 </Fragment>
@@ -281,7 +282,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
         margin-bottom: 148px;
     }
 
-    .explanation-about-us p{
+    .explanation-about-us > :is(p, .site-rich-body){
         color: #000;
         font-family: YakuHanRP, "Zen Kurenaido";
         font-size: 24px;
@@ -608,7 +609,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
         z-index: 1;
     }
 
-    .card-textbox p {
+    .card-textbox > :is(p, .site-rich-body) {
         color: #000;
         font-family: YakuHanRP, "Zen Kurenaido";
         font-size: 16px;
@@ -907,7 +908,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
         margin-top: 80px;
     }
 
-    .equipment-description p{
+    .equipment-description > :is(p, .site-rich-body){
         height: 200px;
         color: #000;
         font-family: YakuHanRP, "Zen Kurenaido";
@@ -970,7 +971,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
         margin-bottom: 40px;
     }
 
-    .faq p {
+    .faq > :is(p, .site-rich-body) {
         color: #000;
         font-family: YakuHanRP, "Zen Kurenaido";
         font-size: 20px;
@@ -1000,7 +1001,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             margin-bottom: 80px;
         }
 
-        .explanation-about-us p {
+        .explanation-about-us > :is(p, .site-rich-body) {
             font-size: 16px;
             letter-spacing: 1.8px;
             line-height: 1.8;
@@ -1144,7 +1145,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             text-shadow: #5c5c5c 2px 2px 4px;
         }
 
-        .equipment-description p {
+        .equipment-description > :is(p, .site-rich-body) {
             height: auto;
             max-width: 400px;
             font-size: 14px;
@@ -1184,7 +1185,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             margin-bottom: 80px;
         }
 
-        .explanation-about-us p {
+        .explanation-about-us > :is(p, .site-rich-body) {
             font-size: 16px;
             letter-spacing: 1.8px;
             line-height: 1.8;
@@ -1398,7 +1399,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             font-size: 20px;
         }
 
-        .faq p {
+        .faq > :is(p, .site-rich-body) {
             font-size: 16px;
         }
 
@@ -1514,7 +1515,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             background: #d0d0d0;
         }
 
-        .explanation-about-us p {
+        .explanation-about-us > :is(p, .site-rich-body) {
             font-size: 14px;
             letter-spacing: 1.4px;
             line-height: 1.75;
@@ -1578,7 +1579,7 @@ const labels=["Apr. - Jun.","Jul. - Sep.","Oct. - Dec.","Jan. - Mar.","Others"];
             margin-top: 90px;
         }
 
-        .equipment-description p {
+        .equipment-description > :is(p, .site-rich-body) {
             height: auto;
             max-width: 300px;
             font-size: 12px;

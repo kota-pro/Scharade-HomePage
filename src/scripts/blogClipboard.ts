@@ -1,4 +1,5 @@
 import { bodyMediaPath } from "../types/bodyMedia";
+import type { SiteBodyMode } from "../lib/siteBodyFields";
 
 const elements = new Set("p br hr h1 h2 h3 h4 h5 h6 div span b strong i em u s strike del sub sup blockquote pre code ul ol li a img figure figcaption table thead tbody tfoot tr th td caption colgroup col".split(" "));
 const discard = new Set(["script", "style", "iframe", "object", "embed", "template", "noscript", "svg", "math", "form"]);
@@ -23,7 +24,10 @@ function safeImage(value: string) {
   } catch { return false; }
 }
 
-export function blogClipboardHtml(html: string, privateMedia = false) {
+const inlineElements = new Set("br span b strong i em u s strike del sub sup code".split(" "));
+const blockElements = new Set("p div h1 h2 h3 h4 h5 h6 blockquote pre li tr".split(" "));
+
+export function blogClipboardHtml(html: string, privateMedia = false, siteMode?: SiteBodyMode) {
   if (!html || html.length > 180_000) return "";
   const contents = document.createElement("template");
   contents.innerHTML = html;
@@ -32,6 +36,21 @@ export function blogClipboardHtml(html: string, privateMedia = false) {
     const tag = element.localName;
     if (discard.has(tag)) {
       element.remove();
+      continue;
+    }
+    if (siteMode && tag === "img") {
+      element.replaceWith(element.getAttribute("alt") ?? "");
+      continue;
+    }
+    if (siteMode === "inline" && !inlineElements.has(tag)) {
+      const breaks = blockElements.has(tag) && element.nextSibling ? [document.createElement("br")] : [];
+      element.replaceWith(...element.childNodes, ...breaks);
+      continue;
+    }
+    if (siteMode && /^h[1-6]$/.test(tag)) {
+      const paragraph = document.createElement("p");
+      paragraph.append(...element.childNodes);
+      element.replaceWith(paragraph);
       continue;
     }
     if (!elements.has(tag) || !(element instanceof HTMLElement)) {
@@ -54,8 +73,8 @@ export function blogClipboardHtml(html: string, privateMedia = false) {
     for (const attribute of [...element.attributes])
       if (!attributes[tag]?.includes(attribute.name)) element.removeAttribute(attribute.name);
     for (const [property, value] of Object.entries(presentation)) style.setProperty(property, value);
-    if (filename) element.dataset.filename = filename;
-    if (language) element.classList.add(language);
+    if (filename && !siteMode) element.dataset.filename = filename;
+    if (language && !siteMode) element.classList.add(language);
     if (isFile && privateMedia) element.dataset.embedType = "file";
     if (tag === "a") {
       if (!safeLink(element.getAttribute("href") ?? "")) element.removeAttribute("href");

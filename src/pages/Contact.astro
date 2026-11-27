@@ -4,6 +4,8 @@ import PopupCloseButton from "../components/PopupCloseButton.astro";
 import '../styles/UA+reset.css';
 import Layout from '../layouts/Layout.astro';
 import {getContent} from '../lib/siteContent';
+import SiteBody from "../components/SiteBody.astro";
+const content = getContent("contact", Astro.locals.preview);
 ---
 <Layout>
 <Fragment slot="main-slot">
@@ -18,7 +20,7 @@ import {getContent} from '../lib/siteContent';
     </div>
 </Fragment>
 <Fragment slot="body-slot">
-    <p class="contact-description">{getContent("contact",Astro.locals.preview).introduction.split("\n").map((line,i) => <>{i > 0 && <br/>}{line}</>)}</p>
+    <SiteBody class="contact-description" text={content.introduction} html={content.introductionHtml} />
     <div class="contact-form">
         <form class="form" id="contact-form">
             <table class="form-table">

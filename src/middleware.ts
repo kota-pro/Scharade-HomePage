@@ -14,6 +14,7 @@ import { withRequestIdentity } from './lib/requestIdentity.ts';
 import { audit } from './lib/audit.ts';
 import { matchesAdminViewRequest } from './lib/adminViewState.ts';
 import { adminViewPath } from './lib/adminViewPolicy.ts';
+import { canEditSiteContent } from './lib/siteContent.ts';
 
 startErrorReportDelivery();
 
@@ -73,6 +74,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   context.locals.preview =
     url.searchParams.get("preview") === "draft" && isAdmin(user);
+  context.locals.membershipRulesPreview = url.searchParams.get("preview") === "draft" &&
+    /^\/MembershipRules\/?$/.test(pathname) && canEditSiteContent(user, "membershipRules");
   const managementPage = pathname === "/Management" || pathname.startsWith("/Management/");
   const dashboardPage = /^\/Dashboard\/?$/.test(pathname);
   const memberPage = pathname === "/Member" || pathname.startsWith("/Member/") || managementPage || dashboardPage;
@@ -130,10 +133,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     pathname.startsWith("/api/admin/")
   ) {
     const executiveSection = /^\/(?:api\/admin|Admin)\/(?:accounts|account-deletion-requests|grouping-roster|club-forms|photos|accounting)(?:\/|$)/.test(pathname) || /^\/Admin\/(?:view)\/?$/.test(pathname) || /^\/Admin\/?$/.test(pathname);
-    if (!(executiveSection ? isExecutive(user) : isAdmin(user))) {
+    const rulesEditor = /^\/(?:Admin|api\/admin)\/content\/membershipRules\/?$/.test(pathname);
+    const allowed = rulesEditor ? canEditSiteContent(user, "membershipRules") : executiveSection ? isExecutive(user) : isAdmin(user);
+    if (!allowed) {
+      const message = rulesEditor ? "運営以上の権限が必要です。" : "管理者権限が必要です。";
       if (pathname.startsWith("/api/"))
         return json(
-          { ok: false, message: "管理者権限が必要です。" },
+          { ok: false, message },
           user ? 403 : 401,
         );
       if (!user)
@@ -142,7 +148,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
           302,
         );
       if (view) return context.redirect(`${adminViewPath(context.locals.actor)}?notice=permission`, 302);
-      return new Response("管理者権限が必要です。", {
+      return new Response(message, {
         status: 403,
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
@@ -170,7 +176,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (
     response.headers.get("Content-Type")?.includes("text/html") ||
     user ||
-    context.locals.preview ||
+    context.locals.preview || context.locals.membershipRulesPreview ||
     pathname.startsWith("/api/auth/") ||
     pathname.startsWith("/Admin")
   )
@@ -178,10 +184,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   response.headers.set("X-Content-Type-Options", "nosniff");
   if (!response.headers.has("Referrer-Policy")) response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("X-Frame-Options", "SAMEORIGIN");
-  if (pathname.startsWith("/Admin") || memberPage || memberApi || exhibitionPage || exhibitionApi || context.locals.preview)
+  if (pathname.startsWith("/Admin") || memberPage || memberApi || exhibitionPage || exhibitionApi || context.locals.preview || context.locals.membershipRulesPreview)
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
   };
+  const isPreview = () => context.locals.preview || context.locals.membershipRulesPreview;
   try {
     const original = await guarded();
     const response = await numberErrorResponse(original);
@@ -195,9 +202,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       !original.headers.has('Content-Disposition') &&
       (type.includes('text/plain') || type.includes('text/html')) &&
       !(type.includes('text/html') && original.headers.has('X-Error-Code'))) {
-      return securityResponse(await renderErrorPage(response.status, response), url, context.locals.user, context.locals.preview);
+      return securityResponse(await renderErrorPage(response.status, response), url, context.locals.user, isPreview());
     }
-    return securityResponse(response, url, context.locals.user, context.locals.preview);
+    return securityResponse(response, url, context.locals.user, isPreview());
   } catch (error) {
     const status = apiRequest ? 503 : 500;
     if (!url.pathname.startsWith(errorReportEndpoint)) void queueErrorReport({ code: 'SITE-011', route: routePattern || url.pathname, kind: 'server', reason: 'exception', exception: error instanceof Error ? error.name : 'Unknown', method: request.method, status, at: Date.now() }, { error });
@@ -205,7 +212,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const fallback = siteFailurePage(status);
     if (!errorRoute && documentRequest) {
       const page = await renderErrorPage(500, fallback).catch(() => fallback);
-      return securityResponse(page, url, context.locals.user, context.locals.preview);
+      return securityResponse(page, url, context.locals.user, isPreview());
     }
     return securityResponse(fallback, url);
   }

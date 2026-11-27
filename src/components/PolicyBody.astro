@@ -1,0 +1,21 @@
+---
+import { siteBodyHtml } from "../lib/siteBody";
+import "../styles/RichBody.css";
+
+interface Props { text: string; html?: string; disclaimer: boolean }
+const { text, html, disclaimer } = Astro.props;
+const links = new Map([
+  ["Contact", "/Contact"],
+  ["アカウント削除の申請ページ", "/AccountDeletion"],
+  ["アプリのプライバシーポリシー", "/AppPrivacy"],
+]);
+const tokens = /(Contact|アカウント削除の申請ページ|アプリのプライバシーポリシー)/g;
+const linkedParts = (part: string) => disclaimer ? part.split(tokens).map(text => ({ text, href: links.get(text) })) : [{ text, href: undefined }];
+const rendered = html === undefined ? undefined : siteBodyHtml(html, "block");
+const linkedHtml = disclaimer && rendered ? rendered.replace(/<a(?:\s[^>]*)?>[\s\S]*?<\/a>|<[^>]+>|[^<]+/gi, part =>
+  part.startsWith("<") ? part : linkedParts(part).map(({ text, href }) => href ? `<a class="href-anchor" href="${href}">${text}</a>` : text).join("")) : rendered;
+---
+
+{linkedHtml !== undefined ? <div class="site-rich-body rich-body-content" set:html={linkedHtml} /> : text.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean).map(part => (
+  <p>{part.split("\n").map((line, i) => <>{i > 0 && <br />}{linkedParts(line).map(({ text, href }) => href ? <a class="href-anchor" href={href}>{text}</a> : text)}</>)}</p>
+))}

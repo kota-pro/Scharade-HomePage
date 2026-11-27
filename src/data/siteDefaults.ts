@@ -1,3 +1,8 @@
+import { membershipRulesDefaults } from "./membershipRulesDefaults.ts";
+
+export type PolicySubsection = { title: string; text: string; textHtml?: string };
+export type PolicySection = PolicySubsection & { subsections: PolicySubsection[] };
+
 // 公開情報の初期値。運用上の編集は管理画面から行います。
 export const siteDefaults = {
   common: {
@@ -359,6 +364,14 @@ export const siteDefaults = {
       },
     ],
   },
+  membershipRules: membershipRulesDefaults,
 };
 export type PageKey = keyof typeof siteDefaults;
-export type SiteDefaults = typeof siteDefaults;
+type BodyField = "text" | "introduction" | "commission" | "contactText" | "answer";
+type WithBodyHtml<T> = T extends (infer Item)[] ? WithBodyHtml<Item>[] : T extends object
+  ? { [K in keyof T]: WithBodyHtml<T[K]> } & Partial<Record<`${Extract<keyof T, BodyField>}Html`, string>>
+  : T;
+export type SiteDefaults = WithBodyHtml<Omit<typeof siteDefaults, "disclaimer" | "membershipRules">> & {
+  disclaimer: { sections: PolicySection[] };
+  membershipRules: { sections: PolicySection[] };
+};

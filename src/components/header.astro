@@ -6,6 +6,7 @@ import { isExecutive, isStaff } from "../lib/auth";
 import { getContent } from "../lib/siteContent";
 const common = getContent("common", Astro.locals.preview);
 const user = Astro.locals.user;
+const { membershipRulesLive = false } = Astro.props;
 const profileUrl = user?.portfolioId ? `/Portfolio/${encodeURIComponent(user.portfolioId)}` : "/Portfolio/edit";
 ---
 
@@ -56,6 +57,8 @@ const profileUrl = user?.portfolioId ? `/Portfolio/${encodeURIComponent(user.por
                     <li><a class:list={['link', {active: /^\/Portfolio(?:\/.*)?$/.test(pathname)}]} href="/Portfolio">Portfolio</a></li>
                     <li><a class:list={['link', {active: /^\/Contact\/?$/.test(pathname)}]} href="/Contact">Contact</a></li>
                     <li><a class:list={['link', {active: /^\/Disclaimer\/?$/.test(pathname)}]} href="/Disclaimer">Disclaimer</a></li>
+                    {membershipRulesLive && <li><a class:list={['link', {active: /^\/MembershipRules\/?$/.test(pathname)}]} href="/MembershipRules" aria-current={/^\/MembershipRules\/?$/.test(pathname) ? "page" : undefined}>Membership Rules</a></li>}
+                    <li><a class:list={['link', {active: /^\/Errors\/?$/.test(pathname)}]} href="/Errors" aria-current={/^\/Errors\/?$/.test(pathname) ? "page" : undefined}>Error Code List</a></li>
                 </ul>
                 <div class="member-area">
                     <p>Member&nbsp;only</p>
@@ -787,6 +790,10 @@ const profileUrl = user?.portfolioId ? `/Portfolio/${encodeURIComponent(user.por
     @media (min-width: 500px) and (max-height: 450px) {
         #site-menu .inner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 8px 20px; align-items: center; }
         .sbox { grid-column: 1 / -1; }
+        #site-menu .inner ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 360px) and (max-height: 550px) {
         #site-menu .inner ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 </style>

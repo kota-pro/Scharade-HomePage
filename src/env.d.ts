@@ -6,6 +6,7 @@ declare namespace App {
     actor: import("./lib/auth").User | null;
     adminView: import("./lib/adminViewState").AdminView | null;
     preview: boolean;
+    membershipRulesPreview: boolean;
     appShell: boolean;
   }
 }

@@ -4,8 +4,11 @@ import "../styles/Auth.css";
 import Layout from "../layouts/Layout.astro";
 import { safeReturnPath } from "../lib/http";
 import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH, PASSWORD_PATTERN, PASSWORD_REQUIREMENTS } from "../lib/passwordPolicy";
+import { publishedMembershipRules } from "../lib/siteContent";
+import PolicySections from "../components/PolicySections.astro";
 
 const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
+const membershipRules = publishedMembershipRules();
 ---
 
 <Layout>
@@ -36,7 +39,7 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
           <h2>Create account</h2>
           <small>まずは必要な情報を入力してください</small>
 
-          <form class="auth-form" id="signup-form" data-next={next}>
+          <form class="auth-form" id="signup-form" data-next={next} data-rules-version={membershipRules?.version ?? ""}>
             <div class="form-field">
               <label for="signup-name">Name</label>
               <input id="signup-name" type="text" name="name" autocomplete="name" maxlength="80" required />
@@ -104,8 +107,13 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
               <button type="button" class="auth-link" id="signup-edit">入力を変更・コードを再取得する</button>
             </div>
 
+            {membershipRules && <div class="signup-rules-field">
+              <input id="signup-rules-confirmed" name="membershipRulesConfirmed" type="checkbox" required aria-label="会員規約を確認しました" />
+              <span><a id="signup-rules-link" href="/MembershipRules">会員規約</a><label for="signup-rules-confirmed">を確認しました</label></span>
+            </div>}
             <div class="auth-actions">
-              <button type="submit" class="primary-button">確認コードを送信</button>
+              <button type="submit" class="primary-button" disabled={Boolean(membershipRules)}>確認コードを送信</button>
+              <button type="button" class="auth-link" id="signup-rules-reload" hidden>登録画面を開き直す</button>
               <p class="auth-message" id="signup-message" aria-live="polite"></p>
             </div>
           </form>
@@ -126,6 +134,13 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
           <a class="auth-link" href="/Contact">お問い合わせ</a>
         </div>
       </div>
+      {membershipRules && <dialog class="signup-rules-dialog" id="signup-rules-dialog" aria-labelledby="signup-rules-title">
+        <div class="signup-rules-dialog-heading">
+          <h2 id="signup-rules-title">写団シャレード規約</h2>
+          <form method="dialog"><button class="auth-link" autofocus>閉じる</button></form>
+        </div>
+        <PolicySections sections={membershipRules.sections} idPrefix="signup-membership-rules" />
+      </dialog>}
 
       <script>
         import { operationNotice, flashNotice } from "../scripts/siteNotice";
@@ -135,8 +150,24 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
         const codeInput = document.getElementById("signup-code") as HTMLInputElement;
         const verification = document.getElementById("signup-verification") as HTMLElement;
         const editButton = document.getElementById("signup-edit") as HTMLButtonElement;
-        const details = Array.from(form.querySelectorAll<HTMLInputElement>('input:not([name="code"])'));
-        let verificationToken = "", busy = false, completed = false;
+        const details = Array.from(form.querySelectorAll<HTMLInputElement>('input:not([name="code"]):not([type="checkbox"])'));
+        const rulesCheckbox = document.querySelector<HTMLInputElement>("#signup-rules-confirmed");
+        const rulesLink = document.querySelector<HTMLAnchorElement>("#signup-rules-link");
+        const rulesDialog = document.querySelector<HTMLDialogElement>("#signup-rules-dialog");
+        const reloadRules = document.querySelector<HTMLButtonElement>("#signup-rules-reload");
+        let verificationToken = "", busy = false, completed = false, rulesChanged = false;
+        const syncSubmitButton = () => {
+          submitButton.disabled = busy || completed || rulesChanged || Boolean(rulesCheckbox && !rulesCheckbox.checked);
+        };
+        syncSubmitButton();
+        rulesCheckbox?.addEventListener("change", syncSubmitButton);
+        rulesLink?.addEventListener("click", event => {
+          if (!rulesDialog || typeof rulesDialog.showModal !== "function" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          rulesDialog.showModal();
+        });
+        rulesDialog?.addEventListener("close", () => rulesLink?.focus());
+        reloadRules?.addEventListener("click", () => location.reload());
 
         function setVerification(token = "") {
           verificationToken = token;
@@ -170,7 +201,7 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
 
         form?.addEventListener("submit", async (e) => {
           e.preventDefault();
-          if (busy || completed) return;
+          if (busy || completed || rulesChanged || (rulesCheckbox && !rulesCheckbox.checked)) return;
           setMessage("");
 
           const portfolioNameInput = document.getElementById("signup-portfolio-name") as HTMLInputElement | null;
@@ -189,14 +220,16 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
             busy = true; submitButton.disabled = true; editButton.disabled = true;
             setMessage(verificationToken ? "登録を申請しています…" : "確認コードを準備しています…");
             const fd = new FormData(form);
+            const membership = rulesCheckbox ? { membershipRulesConfirmed: rulesCheckbox.checked, membershipRulesVersion: form.dataset.rulesVersion ?? "" } : {};
             const payload = verificationToken ? {
               action: "complete", verificationToken, code: codeInput.value,
+              ...membership,
               name: String(fd.get("name") ?? ""),
               portfolioName: String(fd.get("portfolioName") ?? ""),
               email: String(fd.get("email") ?? ""),
               password: String(fd.get("password") ?? ""),
               passwordConfirm: String(fd.get("passwordConfirm") ?? ""),
-            } : { action: "request-code", email: String(fd.get("email") ?? "") };
+            } : { action: "request-code", email: String(fd.get("email") ?? ""), ...membership };
             const res = await fetch("/api/auth/signup", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -215,6 +248,11 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
                 data?.message ||
                 "登録に失敗しました。入力内容をご確認ください。";
               if (data?.verificationRequired) setVerification();
+              if (data?.membershipRulesChanged) {
+                rulesChanged = true;
+                if (rulesCheckbox) rulesCheckbox.checked = false;
+                if (reloadRules) { reloadRules.hidden = false; reloadRules.focus(); }
+              }
               setMessage(msg, "error");
               return;
             }
@@ -240,7 +278,7 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
           } catch {
             setMessage("通信エラーが発生しました。時間をおいて再度お試しください。", "error");
           } finally {
-            busy = false; submitButton.disabled = completed; editButton.disabled = completed;
+            busy = false; syncSubmitButton(); editButton.disabled = completed || rulesChanged;
           }
         });
       </script>
@@ -250,4 +288,22 @@ const next = safeReturnPath(Astro.url.searchParams.get("next"), "/");
 
 <style>
   #signup-verification[hidden] { display: none; }
+  .signup-rules-field { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .signup-rules-field input { appearance: auto; width: 18px; height: 18px; flex: 0 0 auto; accent-color: #222; }
+  .signup-rules-field a { text-decoration: underline; text-underline-offset: .18em; }
+  .signup-rules-field label { cursor: pointer; }
+  .signup-rules-dialog {
+    width: min(760px, calc(100% - 24px)); max-height: min(88dvh, 850px); margin: auto;
+    padding: 0 clamp(16px, 4vw, 32px) 24px; overflow: auto; overscroll-behavior: contain;
+    border: 1px solid #222; background: #fff; color: #222;
+  }
+  .signup-rules-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+  .signup-rules-dialog-heading {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: sticky; top: 0; z-index: 1; margin-bottom: 24px; padding: 16px 0;
+    background: #fff; border-bottom: 1px solid #222;
+  }
+  .signup-rules-dialog-heading h2 { font: 400 clamp(19px, 4vw, 28px)/1.5 "Zen Old Mincho", serif; }
+  .signup-rules-dialog-heading button { white-space: nowrap; }
+  #signup-rules-reload[hidden] { display: none; }
 </style>

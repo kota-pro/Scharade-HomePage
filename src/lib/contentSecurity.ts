@@ -1,6 +1,7 @@
 import sanitizeHtml from "sanitize-html";
 import { bodyMediaPath } from "../types/bodyMedia.ts";
 import { introductionTag } from "../utils/portfolioIntroduction.ts";
+import type { SiteBodyMode } from "./siteBodyFields.ts";
 
 export function safeMediaUrl(value: unknown) {
   if (typeof value !== "string") return "";
@@ -16,11 +17,19 @@ export function safeExternalUrl(value: unknown) {
   catch { return ""; }
 }
 /** The CMS is a content source, never a source of executable page code. */
-export function sanitizeArticleHtml(value: string, privateMedia = false) {
+const inlineTags = ["br", "span", "strong", "b", "em", "i", "u", "s", "del", "sub", "sup", "code"];
+const bodyTags = ["p", "hr", "div", "blockquote", "pre", "ul", "ol", "li", "a", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col"];
+const siteLink = (href: string) => {
+  if (/[\\\u0000-\u0020\u007f]/.test(href)) return "";
+  if (/^(?:\/(?!\/)|#|mailto:)/i.test(href)) return href;
+  return safeExternalUrl(href);
+};
+
+export function sanitizeArticleHtml(value: string, privateMedia = false, siteMode?: SiteBodyMode) {
   return sanitizeHtml(value, {
-    allowedTags: ["p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "div", "span", "strong", "b", "em", "i", "u", "s", "del", "sub", "sup", "blockquote", "pre", "code", "ul", "ol", "li", "a", "img", "figure", "figcaption", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col"],
+    allowedTags: [...inlineTags, ...(siteMode === "inline" ? [] : bodyTags), ...(!siteMode ? ["h1", "h2", "h3", "h4", "h5", "h6", "img", "figure", "figcaption"] : [])],
     allowedAttributes: {
-      "*": ["class", "style"], a: ["href", "title", "target", "rel", "data-embed-type"],
+      "*": siteMode ? ["style"] : ["class", "style"], a: ["href", "title", "target", "rel", ...(!siteMode ? ["data-embed-type"] : [])],
       div: ["data-filename"],
       img: ["src", "alt", "title", "width", "height", "loading", "decoding"],
       th: ["colspan", "rowspan", "scope"], td: ["colspan", "rowspan"], ol: ["start"], col: ["span"],
@@ -28,18 +37,28 @@ export function sanitizeArticleHtml(value: string, privateMedia = false) {
     ...(privateMedia ? { allowedClasses: { code: ["language-*"] } } : {}),
     allowedSchemes: privateMedia ? ["https", "http", "mailto"] : ["https", "mailto"], allowProtocolRelative: false,
     allowedStyles: { "*": {
-      "text-align": [/^(?:left|right|center|justify)$/],
+      ...(siteMode === "inline" ? {} : { "text-align": [/^(?:left|right|center|justify)$/] }),
       color: [/^#[a-f0-9]{3,8}$/i, /^(?:black|white|red|blue|green|gray|grey)$/i],
       "background-color": [/^#[a-f0-9]{3,8}$/i],
       "font-weight": [/^(?:normal|bold|[1-9]00)$/],
       "font-style": [/^(?:normal|italic)$/],
-      "font-size": privateMedia ? [/^[1-9][0-9]?(?:px|pt)$/, /^(?:[1-9]\d?|[12]\d{2}|300)%$/] : [/^(?:[1-9][0-9]{0,2})(?:px|pt|%)$/],
+      "font-size": privateMedia || siteMode ? [/^[1-9][0-9]?(?:px|pt)$/, /^(?:[1-9]\d?|[12]\d{2}|300)%$/] : [/^(?:[1-9][0-9]{0,2})(?:px|pt|%)$/],
       "text-decoration": [/^(?:none|underline|line-through)$/],
       width: [/^(?:[1-9][0-9]{0,3}px|(?:[1-9][0-9]?|100)%)$/],
     } },
     transformTags: {
-      ...(privateMedia ? { font: (tagName: string, attrs: Record<string, string>) => introductionTag(tagName, attrs, true) } : {}),
-      a: (tagName, attrs) => ({ tagName, attribs: { ...attrs, ...(attrs.target === "_blank" ? { rel: "noopener noreferrer" } : {}), ...(attrs.target && attrs.target !== "_blank" ? { target: "_self" } : {}) } }),
+      ...(privateMedia || siteMode ? { font: (tagName: string, attrs: Record<string, string>) => introductionTag(tagName, attrs, true) } : {}),
+      a: (tagName, attrs) => {
+        const href = siteMode ? siteLink(attrs.href ?? "") : attrs.href;
+        const attribs: Record<string, string> = {};
+        if (attrs.style) attribs.style = attrs.style;
+        if (siteMode && !href) return { tagName: "span", attribs };
+        Object.assign(attribs, attrs);
+        if (href !== undefined) attribs.href = href;
+        if (attrs.target === "_blank") attribs.rel = "noopener noreferrer";
+        else if (attrs.target) attribs.target = "_self";
+        return { tagName, attribs };
+      },
       img: (tagName, attrs) => ({
         tagName,
         attribs: {

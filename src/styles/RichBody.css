@@ -8,3 +8,9 @@
 .rich-body-content pre { overflow-x: auto; padding: 0.75em 1em; background: #f5f5f5; white-space: pre; }
 .rich-body-content :is(h1, h2, h3, h4, h5, h6) { margin: 0.85em 0 0.35em; font-weight: 600; }
 .rich-body-content .blog-video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.site-rich-body :is(ol, ul) { padding-inline-start: 1.6em; }
+.site-rich-body ol { list-style: decimal; }
+.site-rich-body ul { list-style: disc; }
+.site-rich-body > :is(p, div, ul, ol, blockquote) + :is(p, div, ul, ol, blockquote) { margin-top: .7em; }
+.site-rich-body blockquote { border-inline-start: 1px solid currentColor; padding-inline-start: .85em; }
+.site-rich-body a { text-decoration: underline; text-underline-offset: .18em; }

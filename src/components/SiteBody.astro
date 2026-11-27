@@ -1,0 +1,28 @@
+---
+import { escapeActivityText } from "../lib/activityPresentation";
+import { siteBodyHtml } from "../lib/siteBody";
+import { contentText } from "../lib/siteContent";
+import type { SiteDefaults } from "../data/siteDefaults";
+import "../styles/RichBody.css";
+
+interface Props {
+  text: string;
+  html?: string;
+  mode?: "block" | "inline";
+  plain?: "lines" | "text" | "spans";
+  tag?: "p" | "span";
+  class?: string;
+  common?: SiteDefaults["common"];
+}
+const { text, html, mode = "block", plain = "lines", tag = "p", class: className, common, ...attrs } = Astro.props;
+const Tag = html !== undefined && mode === "block" ? "div" : tag;
+const rendered = html === undefined ? undefined : siteBodyHtml(html, mode, common && (part => contentText(part, common, escapeActivityText)));
+const plainText = common ? contentText(text, common) : text;
+---
+
+<Tag {...attrs} class:list={[className, { "site-rich-body rich-body-content": html !== undefined && mode === "block" }]}>
+  {rendered !== undefined ? <Fragment set:html={rendered} /> : plain === "text" ? plainText : plainText.split("\n").map((line, index) => (
+    plain === "spans" ? <span>{line}</span> : <>{index > 0 && <br />}{line}</>
+  ))}
+  <slot />
+</Tag>

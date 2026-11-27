@@ -8,7 +8,7 @@ import { visibleMemberNotifications } from "./memberActivityVisibility.ts";
 import { listTools, publicationOpen, viewQuestion } from "./memberTools.ts";
 import { toolLabels } from "./memberToolTypes.ts";
 import { getAllContents, getAllPortfolios } from "./microcms.ts";
-import { getContent, pageDefinitions } from "./siteContent.ts";
+import { getContent, pageDefinitions, publishedMembershipRules } from "./siteContent.ts";
 import { isListedPortfolio } from "../data/portfolioVisibility.ts";
 import type { Blog } from "../types/microcms.ts";
 import { linkToPost } from "../utils/linkToPost.ts";
@@ -42,7 +42,10 @@ export function searchCategories(user?: User | null) {
 const plain = (value: unknown): string => {
   if (typeof value === "string") return activityRichTextPlain(value).replace(/\s+/g, " ").trim();
   if (Array.isArray(value)) return value.map(plain).filter(Boolean).join(" ");
-  if (value && typeof value === "object") return plain(Object.values(value));
+  if (value && typeof value === "object") {
+    const fields = Object.entries(value);
+    return plain(fields.filter(([key]) => !key.endsWith("Html") || !Object.hasOwn(value, key.slice(0, -4))).map(([, item]) => item));
+  }
   return "";
 };
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
@@ -66,11 +69,13 @@ export async function searchSite(query: string, category: SearchCategory, user?:
   function sitePages(kind: "pages" | "portfolio" | "gallery") {
     return Object.entries(pageDefinitions).flatMap(([key, page]) => {
       const group = key === "portfolio" || key === "gallery" ? key : "pages";
-      return key === "common" || group !== kind ? [] : [{
+      if (key === "common" || group !== kind) return [];
+      const content = key === "membershipRules" ? publishedMembershipRules()?.sections : getContent(key as keyof typeof pageDefinitions);
+      return content ? [{
         title: page.title,
         url: page.path,
-        content: plain(getContent(key as keyof typeof pageDefinitions)),
-      }];
+        content: plain(content),
+      }] : [];
     });
   }
 

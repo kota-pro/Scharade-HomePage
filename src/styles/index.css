@@ -1292,7 +1292,8 @@
     margin-bottom: 10px;
   }
 
-  .how-to-join p {
+  .how-to-join p,
+  .how-to-text > .site-rich-body {
     color: #000;
     font-family: YakuHanRP, "Zen Kurenaido";
     font-size: 10px;

@@ -5,12 +5,12 @@ import { pageDefinitions } from "../../lib/siteContent";
 import MemberIcon from "../../components/MemberIcon.astro";
 import { isSiteManagement } from "../../lib/accountVisibility.ts";
 const administrator = isAdmin(Astro.locals.user);
-const pages = Object.entries(pageDefinitions);
-const pageIcons = { common: "settings", home: "home", about: "users", gallery: "image", portfolio: "user", contact: "bell", disclaimer: "file" } as const;
+const pages = Object.entries(pageDefinitions).filter(([key]) => administrator || key === "membershipRules");
+const pageIcons = { common: "settings", home: "home", about: "users", gallery: "image", portfolio: "user", contact: "bell", disclaimer: "file", membershipRules: "file" } as const;
 ---
 
 <AdminLayout title="管理画面">
-  {administrator && <div class="admin-intro">
+  <div class="admin-intro">
     <p>
       文章や写真を編集したら、下書きを保存してプレビューを確認し、公開してください。
     </p>
@@ -29,10 +29,9 @@ const pageIcons = { common: "settings", home: "home", about: "users", gallery: "
           </li>
         ))
       }
-      <li class="admin-mobile-more"><details><summary>その他のページを編集</summary><ul class="admin-link-list">{pages.slice(3).map(([key, page]) => <li><a href={`/Admin/content/${key}`}><MemberIcon kind={pageIcons[key as keyof typeof pageIcons] || "file"} /><span class="admin-item-label">{page.title}</span><span class="admin-item-description">編集する<span class="private-link-arrow" aria-hidden="true"> →</span></span></a></li>)}</ul></details></li>
+      {pages.length > 3 && <li class="admin-mobile-more"><details><summary>その他のページを編集</summary><ul class="admin-link-list">{pages.slice(3).map(([key, page]) => <li><a href={`/Admin/content/${key}`}><MemberIcon kind={pageIcons[key as keyof typeof pageIcons] || "file"} /><span class="admin-item-label">{page.title}</span><span class="admin-item-description">編集する<span class="private-link-arrow" aria-hidden="true"> →</span></span></a></li>)}</ul></details></li>}
     </ul>
   </section>
-  }
   <section class="admin-section">
     <h2>アカウント管理</h2>
     <p>

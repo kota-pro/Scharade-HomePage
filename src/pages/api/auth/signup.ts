@@ -14,6 +14,7 @@ import { env, siteOrigin } from "../../../lib/config.ts";
 import { withStoreLock } from "../../../lib/store.ts";
 import { requestSignupCode, confirmSignupEmail, normalizeSignupEmail, validSignupEmail, SignupVerificationError } from "../../../lib/signupVerification.ts";
 import { audit } from "../../../lib/audit.ts";
+import { publishedMembershipRules } from "../../../lib/siteContent.ts";
 const CONTACT_EMAIL = "contact@scharade.jp";
 
 function normalizeEmail(email: string) {
@@ -146,6 +147,7 @@ export const POST: APIRoute = async ({ request }) => {
   let password = "";
   let passwordConfirm = "";
   let action = "complete", verificationToken = "", code = "";
+  let rulesConfirmed = false, rulesVersion: string | null = null;
 
   const ct = request.headers.get("content-type") ?? "";
   if (ct.includes("application/json")) {
@@ -155,6 +157,8 @@ export const POST: APIRoute = async ({ request }) => {
     email = String(body?.email ?? "");
     password = String(body?.password ?? "");
     passwordConfirm = String(body?.passwordConfirm ?? "");
+    rulesConfirmed = body?.membershipRulesConfirmed === true;
+    rulesVersion = typeof body?.membershipRulesVersion === "string" ? body.membershipRulesVersion : null;
     action = String(body?.action ?? "complete"); verificationToken = String(body?.verificationToken ?? ""); code = String(body?.code ?? "");
   } else {
     const form = await request.formData();
@@ -163,12 +167,29 @@ export const POST: APIRoute = async ({ request }) => {
     email = String(form.get("email") ?? "");
     password = String(form.get("password") ?? "");
     passwordConfirm = String(form.get("passwordConfirm") ?? "");
+    rulesConfirmed = form.get("membershipRulesConfirmed") === "on";
+    const version = form.get("membershipRulesVersion");
+    rulesVersion = typeof version === "string" ? version : null;
     action = String(form.get("action") ?? "complete"); verificationToken = String(form.get("verificationToken") ?? ""); code = String(form.get("code") ?? "");
   }
 
   name = name.trim();
   portfolioName = portfolioName.trim();
   email = normalizeEmail(email);
+
+  if (action !== "request-code" && action !== "complete") return json(400, { ok: false, message: "登録の操作を確認してください。" });
+  const rules = publishedMembershipRules();
+  const rulesChanged = (verificationRequired = false) => json(409, {
+    ok: false, membershipRulesChanged: true, verificationRequired,
+    message: "会員規約が更新されました。登録画面を開き直し、最新版の会員規約を確認してください。",
+  });
+  if (rules && rulesVersion !== null && rulesVersion !== rules.version) return rulesChanged();
+  if (rules && rulesVersion === null) return json(400, {
+    ok: false, membershipRulesChanged: true,
+    message: "登録画面を開き直し、会員規約を読んで確認チェックを入れてください。",
+  });
+  if (rules && !rulesConfirmed)
+    return json(400, { ok: false, message: "会員規約を読んで、確認チェックを入れてください。" });
 
   if (action === "request-code") {
     try {
@@ -180,7 +201,6 @@ export const POST: APIRoute = async ({ request }) => {
       return json(503, { ok: false, message: "メール確認を準備できませんでした。時間をおいて再度お試しください。" });
     }
   }
-  if (action !== "complete") return json(400, { ok: false, message: "登録の操作を確認してください。" });
 
   if (!name || name.length > 80)
     return json(400, {
@@ -231,10 +251,20 @@ export const POST: APIRoute = async ({ request }) => {
       try { portfolioId = await createPortfolioInMicroCMS(portfolioName); }
       catch { return { response: json(502, { ok: false, message: "Portfolioを準備できませんでした。時間をおいて確認コードを再取得し、お試しください。", verificationRequired: true }) }; }
       try {
-        await updateUsers(current => {
-          if (current.some(user => normalizeEmail(user.email) === email)) throw new Error("duplicate");
-          current.push({ id: userId, name, portfolioName, email, passwordHash, role: "member", approved: false, createdAt, providers: { credentials: true }, portfolioId });
+        const saved = await withStoreLock("site-content", async () => {
+          if (publishedMembershipRules()?.version !== rules?.version) return false;
+          await updateUsers(current => {
+            if (current.some(user => normalizeEmail(user.email) === email)) throw new Error("duplicate");
+            current.push({ id: userId, name, portfolioName, email, passwordHash, role: "member", approved: false, createdAt, providers: { credentials: true }, portfolioId,
+              ...(rules ? { membershipRulesConfirmation: { version: rules.version, confirmedAt: createdAt } } : {}),
+            });
+          });
+          return true;
         });
+        if (!saved) {
+          try { await removeUnlinkedPortfolio(portfolioId); } catch { console.error("[auth/signup] unlinked Portfolio cleanup failed"); }
+          return { response: rulesChanged(true) };
+        }
       } catch {
         try { await removeUnlinkedPortfolio(portfolioId); } catch { console.error("[auth/signup] unlinked Portfolio cleanup failed"); }
         return { response: json(503, { ok: false, message: "アカウントを保存できませんでした。確認コードを再取得してお試しください。", verificationRequired: true }) };

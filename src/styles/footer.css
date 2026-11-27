@@ -100,6 +100,8 @@ footer a:focus::after {
     margin-top: 20px;
 }
 
+.links-lower-tier--rules { flex-wrap: wrap; row-gap: 12px; }
+
 .member-links {
     display: flex;
     flex-direction: row;
@@ -408,4 +410,14 @@ footer.footer--signed-in {
     .footer-logout button {
         font-size: 13px;
     }
+    .links-lower-tier.links-lower-tier--rules {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 0;
+    }
+    .links-lower-tier--rules > a { display: grid; place-items: center; align-self: stretch; padding-inline: 4px; box-sizing: border-box; }
+    .links-lower-tier--rules > a:first-child,
+    .links-lower-tier--rules > a[href="/Errors"] { grid-column: 1 / -1; }
+    .links-lower-tier--rules > a[href="/MembershipRules"] { border-left: 1px solid rgba(255,255,255,.6); letter-spacing: 1px; }
 }

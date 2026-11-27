@@ -5,6 +5,7 @@ const pathname = Astro.url.pathname;
 import { getContent } from "../lib/siteContent";
 import { isExecutive, isStaff } from "../lib/auth";
 const user = Astro.locals.user;
+const { membershipRulesLive = false } = Astro.props;
 const common = getContent("common", Astro.locals.preview);
 const optimizedBackground = { src: "/media/site/footer/background.webp" };
 ---
@@ -44,7 +45,7 @@ const optimizedBackground = { src: "/media/site/footer/background.webp" };
         href="/Portfolio"><span class="text">Portfolio</span></a
       >
     </div>
-    <div class="links-lower-tier">
+    <div class:list={["links-lower-tier", { "links-lower-tier--rules": membershipRulesLive }]}>
       <a
         class:list={["link", { active: /^\/Contact\/?$/.test(pathname) }]}
         href="/Contact"><span class="text">Contact</span></a
@@ -53,6 +54,11 @@ const optimizedBackground = { src: "/media/site/footer/background.webp" };
         class:list={["link", { active: /^\/Disclaimer\/?$/.test(pathname) }]}
         href="/Disclaimer"><span class="text">Disclaimer</span></a
       >
+      {membershipRulesLive && <a
+        class:list={["link", { active: /^\/MembershipRules\/?$/.test(pathname) }]}
+        href="/MembershipRules"
+        aria-current={/^\/MembershipRules\/?$/.test(pathname) ? "page" : undefined}
+      ><span class="text">Membership Rules</span></a>}
       {user && (
         <a
           class:list={["link", { active: /^\/Errors\/?$/.test(pathname) }]}

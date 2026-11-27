@@ -1,6 +1,9 @@
 import { readApiResponse, apiErrorMessage } from "./apiResponse";
 import { operationNotice } from "./siteNotice";
 import { homePhotoPicker } from "./homePhotoPicker";
+import { initRichBodyEditor } from "./richBodyEditor";
+import { blogClipboardHtml } from "./blogClipboard";
+import { siteBodyMode, type SiteBodyMode } from "../lib/siteBodyFields";
 export {};
 type Data = Record<string, any>;
 const root = document.querySelector<HTMLFormElement>("#content-editor");
@@ -53,15 +56,16 @@ if (root && initial?.textContent) {
     question: "質問",
     answer: "回答",
     sections: "本文セクション",
+    subsections: "セクション内見出し",
   };
   const notify = (message: string, error = false) => {
     operationNotice(message,error,"content-editor");
     status.textContent = message;
     status.dataset.error = String(error);
   };
-  const changed = () => {
+  const changed = (updateToc = true) => {
     dirty = true;
-    renderToc();
+    if (updateToc) renderToc();
   };
   const sectionId = (key: string) => `editor-section-${key}`;
   function markTarget(element: HTMLElement, targetId: string) {
@@ -137,9 +141,59 @@ if (root && initial?.textContent) {
     element.addEventListener("click", action);
     return element;
   }
-  function renderObject(template: Data, value: Data, container: HTMLElement) {
+  const bodyEditors = new Map<HTMLElement, ReturnType<typeof initRichBodyEditor>>();
+
+  function clearBodyEditors(container: HTMLElement) {
+    for (const [node, editor] of bodyEditors) {
+      if (!container.contains(node)) continue;
+      editor.destroy();
+      bodyEditors.delete(node);
+    }
+  }
+
+  function mountBodyEditor(wrapper: HTMLElement, mode: SiteBodyMode, key: string, value: Data) {
+    const template = document.querySelector<HTMLTemplateElement>(`#site-body-editor-${mode}`)!;
+    const editorRoot = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const label = labels[key] ?? key;
+    editorRoot.querySelector("[data-rich-label]")!.textContent = label;
+    editorRoot.querySelector(".blog-toolbar")!.setAttribute("aria-label", `${label}の編集ツール`);
+    const body = editorRoot.querySelector<HTMLElement>("[data-rich-body]")!;
+    const htmlKey = `${key}Html`;
+    const initialText = String(value[key] ?? "");
+    const initialMarkup: string | undefined = value[htmlKey];
+    if (initialMarkup !== undefined) body.innerHTML = blogClipboardHtml(initialMarkup, false, mode);
+    else if (initialText) {
+      const paragraph = document.createElement("p");
+      const lines = initialText.split(/\r\n?|\n/);
+      lines.forEach((line, index) => {
+        if (index) paragraph.append(document.createElement("br"));
+        paragraph.append(line);
+      });
+      if (mode === "inline") body.append(...paragraph.childNodes);
+      else body.append(paragraph);
+    }
+    wrapper.append(editorRoot);
+    const editor = initRichBodyEditor(editorRoot);
+    bodyEditors.set(editorRoot, editor);
+    const originalHtml = editor.html();
+    body.addEventListener("input", () => {
+      const html = editor.html();
+      if (html === originalHtml) {
+        value[key] = initialText;
+        if (initialMarkup === undefined) delete value[htmlKey];
+        else value[htmlKey] = initialMarkup;
+      } else {
+        value[key] = body.innerText.trim();
+        value[htmlKey] = html;
+      }
+      changed(false);
+    });
+  }
+
+  function renderObject(template: Data, value: Data, container: HTMLElement, path = "") {
     const isTopLevel = container === fields;
     for (const [key, sample] of Object.entries(template)) {
+      const fieldPath = path ? `${path}.${key}` : key;
       if (isTopLevel && key === "excludedPhotoIds" && photoPicker) {
         const section = photoPicker.field(); markTarget(section, sectionId(key)); container.append(section); continue;
       }
@@ -154,6 +208,7 @@ if (root && initial?.textContent) {
         group.append(items);
         const array = value[key] as Data[];
         const renderItems = () => {
+          clearBodyEditors(items);
           items.replaceChildren();
           array.forEach((item, index) => {
             const box = document.createElement("div");
@@ -162,7 +217,7 @@ if (root && initial?.textContent) {
             const heading = document.createElement("h3");
             heading.textContent = `${labels[key] ?? key} ${index + 1}`;
             box.append(heading);
-            renderObject(sample[0], item, box);
+            renderObject(sample[0], item, box, fieldPath);
             const actions = document.createElement("div");
             actions.className = "admin-item-actions";
             const up = button("上へ", () => {
@@ -216,6 +271,12 @@ if (root && initial?.textContent) {
       const wrapper = document.createElement("div");
       wrapper.className = "admin-field";
       if (isTopLevel) markTarget(wrapper, sectionId(key));
+      const mode = siteBodyMode(bootstrap.key, fieldPath);
+      if (mode) {
+        mountBodyEditor(wrapper, mode, key, value);
+        container.append(wrapper);
+        continue;
+      }
       const inputId = `editor-field-${++id}`;
       const label = document.createElement("label");
       label.htmlFor = inputId;
@@ -294,6 +355,7 @@ if (root && initial?.textContent) {
     }
   }
   const render = () => {
+    clearBodyEditors(fields);
     fields.replaceChildren();
     renderObject(bootstrap.defaults, data, fields);
     renderToc();

@@ -82,7 +82,7 @@
   margin-bottom: 80px;
 }
 
-.explanation-area p {
+.explanation-area > :is(p, .site-rich-body) {
   color: #000;
   font-family: YakuHanRP, "Zen Kurenaido";
   font-size: 24px;
@@ -455,7 +455,7 @@ details[open] .arrow-icon {
     margin-bottom: 50px;
   }
 
-  .explanation-area p {
+  .explanation-area > :is(p, .site-rich-body) {
     font-size: 18px;
     letter-spacing: 2.5px;
   }

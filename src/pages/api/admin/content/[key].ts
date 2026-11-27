@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
-import { isAdmin } from "../../../../lib/auth.ts";
 import {
+  canEditSiteContent,
   isPageKey,
   contentDocument,
   changeContent,
@@ -9,13 +9,13 @@ import {
 import { json } from "../../../../lib/http.ts";
 
 export const GET: APIRoute = async ({ locals, params }) => {
-  if (!isAdmin(locals.user)) return json({ ok: false }, 403);
   if (!params.key || !isPageKey(params.key)) return json({ ok: false }, 404);
+  if (!canEditSiteContent(locals.user, params.key)) return json({ ok: false }, 403);
   return json({ ok: true, document: contentDocument(params.key) });
 };
 export const POST: APIRoute = async ({ request, locals, params }) => {
-  if (!isAdmin(locals.user)) return json({ ok: false }, 403);
   if (!params.key || !isPageKey(params.key)) return json({ ok: false }, 404);
+  if (!canEditSiteContent(locals.user, params.key)) return json({ ok: false }, 403);
   const body = await request.json().catch(() => null);
   if (
     !body ||

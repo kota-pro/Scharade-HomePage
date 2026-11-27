@@ -4,6 +4,7 @@ import { changeBlogTable, newBlogTable } from "./blogTable";
 import { blogClipboardHtml } from "./blogClipboard";
 
 import { bodyMediaPath, type BodyMediaScope } from "../types/bodyMedia";
+import type { SiteBodyMode } from "../lib/siteBodyFields";
 
 interface Options {
   addPicture?: (url: string) => void;
@@ -14,6 +15,7 @@ interface Options {
 }
 
 export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
+  const siteMode = root.dataset.siteBodyMode as SiteBodyMode | undefined;
   const options = {
     ...config,
     scope: config.scope ?? (root.dataset.bodyMediaScope ? JSON.parse(root.dataset.bodyMediaScope) as BodyMediaScope : undefined),
@@ -30,7 +32,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   const dialogStatus = dialog.querySelector<HTMLElement>("[data-dialog-status]")!;
   const apply = dialog.querySelector<HTMLButtonElement>("[data-rich-dialog-apply]")!;
   const cancel = dialog.querySelector<HTMLButtonElement>("[data-rich-dialog-cancel]")!;
-  const tableMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="table"]')!;
+  const tableMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="table"]');
   const expand = rich.querySelector<HTMLButtonElement>("[data-rich-expand]")!;
   const unlink = dialog.querySelector<HTMLButtonElement>("[data-rich-unlink]")!;
   const mediaLibrary = dialog.querySelector<HTMLDetailsElement>("[data-rich-media-library]")!;
@@ -73,7 +75,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     const range = currentRange();
     if (!range) return;
     savedRange = range.cloneRange();
-    tableMenu.disabled = !selectedCell();
+    if (tableMenu) tableMenu.disabled = !selectedCell();
     for (const button of rich.querySelectorAll<HTMLButtonElement>("[data-rich-command][aria-pressed]")) {
       button.setAttribute("aria-pressed", String(document.queryCommandState(button.dataset.richCommand!)));
     }
@@ -194,7 +196,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   });
   body.addEventListener("paste", event => {
     event.preventDefault();
-    const html = blogClipboardHtml(event.clipboardData?.getData("text/html") ?? "", Boolean(options.scope));
+    const html = blogClipboardHtml(event.clipboardData?.getData("text/html") ?? "", Boolean(options.scope), siteMode);
     if (html) {
       document.execCommand("insertHTML", false, html);
       return;
@@ -275,7 +277,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     execute("insertHTML", copy.innerHTML);
   }
 
-  tableMenu.addEventListener("change", () => remember());
+  tableMenu?.addEventListener("change", () => remember());
 
   const dialogKinds: Record<string, { title: string; fields: string[] }> = {
     link: { title: "リンクを編集", fields: ["url", "text", "newTab"] },
@@ -289,6 +291,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   };
 
   function openDialog(next: string, image?: HTMLImageElement) {
+    if (siteMode === "inline" || (siteMode && ["image", "file", "embed"].includes(next))) return;
     remember();
     previousFocus = document.activeElement;
     committed = false;
@@ -635,7 +638,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
       options.onSave(event.shiftKey);
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.altKey && /^[1-5]$/.test(event.key)) {
+    if (!siteMode && (event.ctrlKey || event.metaKey) && event.altKey && /^[1-5]$/.test(event.key)) {
       event.preventDefault();
       execute("formatBlock", `h${event.key}`);
       return;
@@ -647,7 +650,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
         openDialog("code-block");
         return;
       }
-      if (shortcut) {
+      if (shortcut && (siteMode !== "inline" || ["strikeThrough", "inline-code"].includes(shortcut))) {
         event.preventDefault();
         formatting(shortcut);
         return;
@@ -663,13 +666,13 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     if (!block || !["P", "DIV"].includes(block.tagName) || block.childNodes.length !== 1) return;
     const text = node.data.slice(0, range.startOffset);
     if (text !== node.data) return;
-    const headings = /^(#{1,5})$/.exec(text);
+    const headings = !siteMode && /^(#{1,5})$/.exec(text);
     const commands: Record<string, [string, string?]> = {
       "-": ["insertUnorderedList"], "*": ["insertUnorderedList"], "1.": ["insertOrderedList"],
       ">": ["formatBlock", "blockquote"], "```": ["formatBlock", "pre"],
     };
     const command = headings ? ["formatBlock", `h${headings[1].length}`] as const : commands[text];
-    if (event.key === " " && command) {
+    if (siteMode !== "inline" && event.key === " " && command) {
       event.preventDefault();
       const marker = document.createRange();
       marker.selectNodeContents(node);

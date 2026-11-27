@@ -1,0 +1,88 @@
+---
+import Layout from "../layouts/Layout.astro";
+import PageTopNav from "./PageTopNav.astro";
+import PolicySections from "./PolicySections.astro";
+import type { PolicySection } from "../data/siteDefaults";
+
+interface Props { title: string; description: string; sections: PolicySection[]; membership?: boolean }
+const { title, description, sections, membership = false } = Astro.props;
+---
+
+<Layout {title} {description}>
+    <div slot="main-slot" class:list={["section-title", { "membership-title": membership }]}>
+        <h1>{title}</h1>
+        <div class="section-title-line" aria-hidden="true"></div>
+    </div>
+    <div slot="menu-slot" class="menu-contents-inner"><PageTopNav /></div>
+    <Fragment slot="body-slot">
+        {membership && <h2 class="policy-document-title">写団シャレード規約</h2>}
+        <PolicySections {sections} idPrefix={membership ? "membership-rules" : "disclaimer"} disclaimer={!membership} />
+    </Fragment>
+</Layout>
+
+<style>
+    .section-title {
+        display: flex;
+        flex-direction: row;
+        align-items: space-between;
+        justify-content: center;
+        margin-bottom: 55px;
+        margin-top:25px;
+    }
+
+    .section-title h1{
+        color:#000;
+        font-family: "linotype-didot", serif;
+        font-size:96px;
+        font-style:normal;
+        font-weight:400;
+        line-height:normal;
+        letter-spacing: 14.4px;
+        padding-right: 78px;
+    }
+
+    .section-title-line{
+        width :100%;
+        position:relative;
+    }
+
+    .section-title-line::after{
+        content:"";
+        display:block;
+        width:100%;
+        height:1px;
+        background:#000;
+        position:absolute;
+        top:50%;
+        right:0;
+    }
+
+    .menu-contents-inner {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+    }
+
+    .policy-document-title {
+        font: 400 clamp(22px, 3.6vw, 32px)/1.6 YakuHanMP, "Zen Old Mincho", serif;
+        letter-spacing: .1em;
+        margin: 0 0 32px;
+    }
+
+    .section-title.membership-title h1 {
+        font-size: clamp(42px, 6.3vw, 96px);
+        letter-spacing: .12em;
+        padding-right: clamp(16px, 4vw, 78px);
+    }
+
+    @media (max-width: 768px) {
+        .section-title { margin-bottom: 35px; }
+        .section-title h1 { font-size: 48px; letter-spacing: 7.2px; padding-right: 16px; }
+        .section-title.membership-title h1 { font-size: clamp(36px, 7.2vw, 52px); }
+    }
+</style>
+
+<style>@media (max-width:360px) {.section-title h1 {font-size:clamp(42px,14vw,48px);}}</style>

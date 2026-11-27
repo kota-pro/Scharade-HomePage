@@ -16,7 +16,8 @@ import { getHomePhotoCatalog, selectHomePhotos } from "../lib/homePhotos";
 import { optimizeMicrocmsImage } from "../utils/microcmsImage";
 import HomeLogo from "../components/HomeLogo.astro";
 import SiteImage from "../components/SiteImage.astro";
-import { getContent, contentText } from "../lib/siteContent";
+import SiteBody from "../components/SiteBody.astro";
+import { getContent } from "../lib/siteContent";
 import { siteImage } from "../utils/siteImage";
 const content = getContent("home", Astro.locals.preview);
 const common = getContent("common", Astro.locals.preview);
@@ -211,7 +212,7 @@ const mainVisualImages = displayCarouselImages.slice(0, 3);
             </svg>)}
 
                     {card.title && <h1>{card.title}</h1>}
-                    {card.text && <p class="activity-card-meta">{card.text}</p>}
+                    {card.text && <SiteBody class="activity-card-meta" text={card.text} html={card.textHtml} mode="inline" plain="text" />}
                   </div>
 
                   {card.url ? (
@@ -261,7 +262,7 @@ const mainVisualImages = displayCarouselImages.slice(0, 3);
       </div>
       <div class="activity-table-text">
         <a href="Contact">
-          <p>{content.commission.split("\n").map(line => <span>{line}</span>)}</p>
+          <SiteBody text={content.commission} html={content.commissionHtml} mode="inline" plain="spans" />
           <svg
             xmlns="http://www.w3.org/2000/svg"
             width="25"
@@ -345,7 +346,7 @@ const mainVisualImages = displayCarouselImages.slice(0, 3);
       <div class="how-to-join">
         {content.steps.map((step,i) => <div class={`step-${i+1}`}>
           <h1>{String(i+1).padStart(2,"0")}</h1><div class="how-to-text"><h2>{step.title}</h2>
-          <p>{contentText(step.text,common).split("\n").map((line,j) => <>{j > 0 && <br/>}{line}</>)}</p></div>
+          <SiteBody text={step.text} html={step.textHtml} {common} /></div>
         </div>)}
       </div>
       <div class="button-div">

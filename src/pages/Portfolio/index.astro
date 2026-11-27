@@ -9,8 +9,10 @@ import { getContent } from "../../lib/siteContent";
 import { optimizeMicrocmsImage } from "../../utils/microcmsImage";
 import { isListedPortfolio, isArchivedPortfolio } from "../../data/portfolioVisibility";
 import { portfolioOffice, portfolioOfficeOrder } from "../../data/portfolioOffices";
+import SiteBody from "../../components/SiteBody.astro";
 
 const isLoggedIn = Boolean(Astro.locals.user);
+const content = getContent("portfolio", Astro.locals.preview);
 const allMembers = await getAllPortfolios().catch(() => null);
 
 const GRADE_TABS = [
@@ -65,7 +67,7 @@ const executives = allPortfolios.filter((portfolio) => portfolio.office);
 
   <Fragment slot="body-slot">
     <div class="explanation-area">
-      <p>{getContent("portfolio", Astro.locals.preview).introduction}</p>
+      <SiteBody text={content.introduction} html={content.introductionHtml} plain="text" />
     </div>
 
     {
