@@ -75,7 +75,14 @@ const { title, description, sections, membership = false } = Astro.props;
     .section-title.membership-title h1 {
         font-size: clamp(42px, 6.3vw, 96px);
         letter-spacing: .12em;
+        min-width: 0;
+        overflow-wrap: anywhere;
         padding-right: clamp(16px, 4vw, 78px);
+    }
+
+    .membership-title .section-title-line {
+        flex: 1;
+        width: auto;
     }
 
     @media (max-width: 768px) {

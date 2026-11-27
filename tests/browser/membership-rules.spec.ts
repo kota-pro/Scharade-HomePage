@@ -85,7 +85,17 @@ test("staff can publish formatted rules and the public signup reads the same ver
       await publicPage.setViewportSize({ width, height });
       expect((await publicPage.goto("/MembershipRules"))?.status()).toBe(200);
       await expectActivityRuleLines(publicPage);
-      await expect(publicPage.getByRole("heading", { name: "Membership Rules", exact: true })).toBeVisible();
+      const heading = publicPage.getByRole("heading", { name: "Membership Rules", exact: true });
+      await expect(heading).toBeVisible();
+      if (width >= 568) {
+        const titleLines = await heading.evaluate(async element => {
+          await document.fonts.ready;
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return new Set(Array.from(range.getClientRects(), rect => rect.top)).size;
+        });
+        expect(titleLines, `${width}px heading`).toBe(1);
+      }
       await expect(publicPage.getByRole("heading", { name: "第27条（定めのない事項）" })).toBeVisible();
       await expect(publicPage.locator("footer a[href='/MembershipRules']")).toHaveAttribute("aria-current", "page");
       const fits = await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
