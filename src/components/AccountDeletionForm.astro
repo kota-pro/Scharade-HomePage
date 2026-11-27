@@ -1,5 +1,11 @@
 ---
 import { readDeletionRequests } from "../lib/accountDeletionRequests";
+
+interface Props {
+  publicPage?: boolean;
+}
+const { publicPage = false } = Astro.props;
+const submitClass = publicPage ? "primary-button" : "admin-button";
 const user = Astro.locals.user;
 const request = user
   ? readDeletionRequests().requests.find(
@@ -8,7 +14,10 @@ const request = user
   : null;
 ---
 
-<section class="deletion-form" data-deletion-form>
+<section
+  class:list={["deletion-form", { "auth-card": publicPage }]}
+  data-deletion-form
+>
   <h2>アカウント削除の申請</h2>
   <p>
     Scharadeのアカウント、Portfolio、提出した写真などの関連する個人データの削除を申請できます。登録の承認待ち・ログインできない方も、登録したメールアドレスで申請できます。
@@ -33,8 +42,8 @@ const request = user
       </p>
     ) : (
       <>
-        <form data-deletion-email>
-          <label>
+        <form class:list={{ "auth-form": publicPage }} data-deletion-email>
+          <label class:list={{ "form-field": publicPage }}>
             登録メールアドレス
             <input
               type="email"
@@ -45,12 +54,12 @@ const request = user
               required
             />
           </label>
-          <button type="submit" class="admin-button">
+          <button type="submit" class={submitClass}>
             確認コードをメールで受け取る
           </button>
         </form>
-        <form data-deletion-confirm hidden>
-          <label>
+        <form class:list={{ "auth-form": publicPage }} data-deletion-confirm hidden>
+          <label class:list={{ "form-field": publicPage }}>
             メールに届いた6桁の確認コード
             <input
               type="text"
@@ -66,10 +75,14 @@ const request = user
             <input type="checkbox" name="confirm" required />
             アカウント・Portfolio・提出写真などの削除を希望し、削除後は復元できないことを確認しました。
           </label>
-          <button type="submit" class="admin-button">
+          <button type="submit" class={submitClass}>
             削除を申請する
           </button>
-          <button type="button" class="admin-button" data-deletion-restart>
+          <button
+            type="button"
+            class={publicPage ? "auth-link" : "admin-button"}
+            data-deletion-restart
+          >
             メールアドレスの変更・再送
           </button>
         </form>
@@ -78,8 +91,10 @@ const request = user
   }
   <p data-deletion-status role="status" aria-live="polite"></p>
   <p>
-    <a href="/AppPrivacy">アプリのプライバシーポリシー</a>／<a href="/Login"
-      >ログインへ</a>
+    <a class:list={{ "auth-link": publicPage }} href="/AppPrivacy"
+      >アプリのプライバシーポリシー</a>／<a
+      class:list={{ "auth-link": publicPage }}
+      href="/Login">ログインへ</a>
   </p>
 </section>
 <script>
@@ -91,12 +106,13 @@ const request = user
     margin: 32px auto;
     line-height: 1.9;
   }
-  .deletion-form label {
-    display: block;
+  .deletion-form:where(:not(.auth-card)) label {
     margin: 20px 0;
   }
-  .deletion-form input[type="email"],
-  .deletion-form input[type="text"] {
+  .deletion-form:where(:not(.auth-card)) label:where(:not(.deletion-check)) {
+    display: block;
+  }
+  .deletion-form:where(:not(.auth-card)) input:is([type="email"], [type="text"]) {
     display: block;
     box-sizing: border-box;
     width: 100%;
@@ -106,7 +122,7 @@ const request = user
     background: transparent;
   }
   .deletion-check {
-    display: flex !important;
+    display: flex;
     gap: 12px;
     align-items: start;
   }
@@ -115,10 +131,47 @@ const request = user
   }
   button {
     min-height: 44px;
+  }
+  button:where(.admin-button) {
     padding: 12px 16px;
     margin: 8px 12px 8px 0;
   }
   p {
     overflow-wrap: anywhere;
+  }
+
+  .deletion-form.auth-card {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    gap: clamp(16px, 2vw, 24px);
+    font: 400 clamp(14px, 1.4vw, 16px)/1.9 YakuHanRP, "Zen Kurenaido", sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .deletion-form.auth-card h2 {
+    font-size: clamp(24px, 4vw, 32px);
+    line-height: 1.6;
+    letter-spacing: 0.1em;
+  }
+  .auth-card input[type="checkbox"] {
+    flex: none;
+  }
+  .auth-card [data-deletion-restart] {
+    align-self: center;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .deletion-form.auth-card a,
+  .deletion-form.auth-card [data-deletion-restart] {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .auth-card [data-deletion-status]:empty {
+    position: absolute;
+  }
+  .auth-card [data-deletion-status][data-error="true"] {
+    color: #b00020;
   }
 </style>

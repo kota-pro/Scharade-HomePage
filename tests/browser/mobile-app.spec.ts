@@ -196,12 +196,31 @@ test("approval-pending accounts can request deletion publicly, then Admin can st
   try {
     const page = await context.newPage(),
       email = `app-delete-${browserName}@example.invalid`;
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/AccountDeletion");
-    await page.getByLabel("登録メールアドレス").fill(email);
-    await page
-      .getByRole("button", { name: "確認コードをメールで受け取る" })
-      .click();
-    await expect(page.locator("[data-deletion-confirm]")).toBeVisible();
+    const heading = page.getByRole("heading", { name: "Account", exact: true });
+    const card = page.locator("[data-deletion-form]");
+    const emailInput = page.getByLabel("登録メールアドレス");
+    const sendCode = page.getByRole("button", {
+      name: "確認コードをメールで受け取る",
+    });
+    const confirmForm = page.locator("[data-deletion-confirm]");
+    await expect(heading).toHaveCSS("font-size", "96px");
+    await expect(card).toHaveCSS("border-radius", "12px");
+    await expect(emailInput).toHaveCSS("border-radius", "6px");
+    await expect(sendCode).toHaveCSS("background-color", "rgb(0, 0, 0)");
+
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect(heading).toHaveCSS("font-size", "48px");
+    const box = await card.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    await expect(confirmForm).toBeHidden();
+    await emailInput.fill(email);
+    await sendCode.click();
+    await expect(confirmForm).toBeVisible();
+    await expect(emailInput).toBeHidden();
     await page
       .getByLabel("メールに届いた6桁の確認コード")
       .fill(fixtureMfaCode(email));
@@ -212,6 +231,8 @@ test("approval-pending accounts can request deletion publicly, then Admin can st
     await expect(page.locator("[data-deletion-status]")).toContainText(
       "削除申請を受け付けました",
     );
+    await expect(confirmForm).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await login(context, "admin");
     await page.goto("/Admin/account-deletion-requests");
     await page
