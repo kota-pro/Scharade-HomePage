@@ -65,7 +65,9 @@ test("executives can publish rules and all members can read the published versio
     await context.clearCookies();
     await login(page, `photo-executive-${info.project.name}`);
     await page.goto("/Management");
-    await page.locator(`main a[href="${editorUrl}"]`).click();
+    await expect(page.locator(`main a[href="${editorUrl}"]`)).toHaveCount(0);
+    await page.goto("/Admin");
+    await page.locator(`#content-heading + ul a[href="${editorUrl}"]`).click();
     await expect(page.getByRole("heading", { name: "Membership Rulesの編集" })).toBeVisible();
     const live = page.frameLocator("#site-content-preview iframe");
     await expect(live.getByRole("heading", { name: "第4条（活動）" })).toBeVisible();
