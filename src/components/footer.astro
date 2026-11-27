@@ -2,11 +2,11 @@
 import "../styles/UA+reset.css";
 import "../styles/footer.css";
 const pathname = Astro.url.pathname;
-import { getContent } from "../lib/siteContent";
+import { pageContent } from "../lib/siteContent";
 import { isExecutive, isStaff } from "../lib/auth";
 const user = Astro.locals.user;
 const { membershipRulesLive = false } = Astro.props;
-const common = getContent("common", Astro.locals.preview);
+const common = pageContent("common", Astro.locals);
 const optimizedBackground = { src: "/media/site/footer/background.webp" };
 ---
 

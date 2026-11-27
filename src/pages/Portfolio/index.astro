@@ -5,14 +5,14 @@ import "../../styles/UA+reset.css";
 import "../../styles/Portfolio.css";
 
 import { getAllPortfolios, normalizePortfolioGrade } from "../../lib/microcms";
-import { getContent } from "../../lib/siteContent";
+import { pageContent } from "../../lib/siteContent";
 import { optimizeMicrocmsImage } from "../../utils/microcmsImage";
 import { isListedPortfolio, isArchivedPortfolio } from "../../data/portfolioVisibility";
 import { portfolioOffice, portfolioOfficeOrder } from "../../data/portfolioOffices";
 import SiteBody from "../../components/SiteBody.astro";
 
 const isLoggedIn = Boolean(Astro.locals.user);
-const content = getContent("portfolio", Astro.locals.preview);
+const content = pageContent("portfolio", Astro.locals);
 const allMembers = await getAllPortfolios().catch(() => null);
 
 const GRADE_TABS = [

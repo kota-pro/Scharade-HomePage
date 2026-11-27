@@ -54,6 +54,8 @@ test("staff can publish formatted rules and the public signup reads the same ver
     await page.goto("/Management");
     await page.locator(`main a[href="${editorUrl}"]`).click();
     await expect(page.getByRole("heading", { name: "Membership Rulesの編集" })).toBeVisible();
+    const live = page.frameLocator("#site-content-preview iframe");
+    await expect(live.getByRole("heading", { name: "第4条（活動）" })).toBeVisible();
     expect((await page.request.get("/api/admin/content/disclaimer")).status()).toBe(403);
 
     await page.getByRole("button", { name: "プレビュー", exact: true }).click();
@@ -69,6 +71,7 @@ test("staff can publish formatted rules and the public signup reads the same ver
     await body.press("ControlOrMeta+a");
     await entry.getByRole("button", { name: "太字", exact: true }).click();
     await expect(body.locator("b, strong")).toHaveText("書式を付けた会員規約");
+    await expect(live.locator("main strong").filter({ hasText: "書式を付けた会員規約" })).toBeVisible();
     await expect(entry.getByRole("button", { name: "画像", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "プレビュー", exact: true }).click();
     await expect(page).toHaveURL(/\/MembershipRules\?preview=draft/);

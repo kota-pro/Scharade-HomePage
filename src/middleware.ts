@@ -64,6 +64,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const mutation = !["GET", "HEAD", "OPTIONS"].includes(request.method);
   const controlApi = ["/api/auth/admin-view", "/api/auth/session", "/api/auth/logout"].includes(pathname);
   const readApi = pathname === "/api/photos/state" && request.method === "POST";
+  const sitePreviewApi = request.method === "POST" && /^\/api\/admin\/content\/[^/]+\/preview\/?$/.test(pathname);
   if (!matchesAdminViewRequest(request, view))
     return json({ ok: false, message: "ログイン先・表示モードが変わりました。画面を再読み込みしてから操作してください。" }, 409);
   if (view && !controlApi) {
@@ -76,6 +77,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     url.searchParams.get("preview") === "draft" && isAdmin(user);
   context.locals.membershipRulesPreview = url.searchParams.get("preview") === "draft" &&
     /^\/MembershipRules\/?$/.test(pathname) && canEditSiteContent(user, "membershipRules");
+  if (context.locals.liveSitePreview && (view?.readOnly || !canEditSiteContent(user, context.locals.liveSitePreview.key)))
+    return json({ ok: false, message: "プレビューには編集権限が必要です。" }, 403);
   const managementPage = pathname === "/Management" || pathname.startsWith("/Management/");
   const dashboardPage = /^\/Dashboard\/?$/.test(pathname);
   const memberPage = pathname === "/Member" || pathname.startsWith("/Member/") || managementPage || dashboardPage;
@@ -133,7 +136,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     pathname.startsWith("/api/admin/")
   ) {
     const executiveSection = /^\/(?:api\/admin|Admin)\/(?:accounts|account-deletion-requests|grouping-roster|club-forms|photos|accounting)(?:\/|$)/.test(pathname) || /^\/Admin\/(?:view)\/?$/.test(pathname) || /^\/Admin\/?$/.test(pathname);
-    const rulesEditor = /^\/(?:Admin|api\/admin)\/content\/membershipRules\/?$/.test(pathname);
+    const rulesEditor = /^\/(?:Admin\/content\/membershipRules|api\/admin\/content\/membershipRules(?:\/preview)?)\/?$/.test(pathname);
     const allowed = rulesEditor ? canEditSiteContent(user, "membershipRules") : executiveSection ? isExecutive(user) : isAdmin(user);
     if (!allowed) {
       const message = rulesEditor ? "運営以上の権限が必要です。" : "管理者権限が必要です。";
@@ -169,7 +172,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     );
   const identity = view && context.locals.actor ? { actorId: context.locals.actor.id, user: authentication.user, mode: view.mode, key: view.key } : undefined;
   const response = await withRequestIdentity(identity, async () => {
-    if (view?.mode === "account" && mutation && !controlApi && !readApi)
+    if (view?.mode === "account" && mutation && !controlApi && !readApi && !sitePreviewApi)
       await audit(user!.id, `admin.proxy.request.${request.method}`, pathname);
     return next(decodedRequest);
   });

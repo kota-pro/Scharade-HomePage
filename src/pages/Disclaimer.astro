@@ -1,8 +1,8 @@
 ---
 import PolicyPage from "../components/PolicyPage.astro";
-import { getContent } from "../lib/siteContent";
+import { pageContent } from "../lib/siteContent";
 
-const { sections } = getContent("disclaimer", Astro.locals.preview);
+const { sections } = pageContent("disclaimer", Astro.locals);
 ---
 
 <PolicyPage

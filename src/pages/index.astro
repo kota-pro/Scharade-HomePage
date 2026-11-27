@@ -17,10 +17,10 @@ import { optimizeMicrocmsImage } from "../utils/microcmsImage";
 import HomeLogo from "../components/HomeLogo.astro";
 import SiteImage from "../components/SiteImage.astro";
 import SiteBody from "../components/SiteBody.astro";
-import { getContent } from "../lib/siteContent";
+import { pageContent } from "../lib/siteContent";
 import { siteImage } from "../utils/siteImage";
-const content = getContent("home", Astro.locals.preview);
-const common = getContent("common", Astro.locals.preview);
+const content = pageContent("home", Astro.locals);
+const common = pageContent("common", Astro.locals);
 
 const [postsResult, carouselResult] = await Promise.allSettled([
   microcmsClient.getList<Blog>({
@@ -37,6 +37,7 @@ const activityCards = content.activities;
 const displayCarouselImages = selectHomePhotos(
   carouselResult.status === "fulfilled" ? carouselResult.value : [],
   content.excludedPhotoIds,
+  Astro.locals.liveSitePreview ? () => 0 : undefined,
 ).map(photo => ({
   id: photo.id,
   ref: { source: "portfolio", containerId: photo.portfolioId, imageId: photo.id },

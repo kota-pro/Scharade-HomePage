@@ -4,6 +4,7 @@ import { homePhotoPicker } from "./homePhotoPicker";
 import { initRichBodyEditor } from "./richBodyEditor";
 import { blogClipboardHtml } from "./blogClipboard";
 import { siteBodyMode, type SiteBodyMode } from "../lib/siteBodyFields";
+import { siteContentPreview } from "./siteContentPreview";
 export {};
 type Data = Record<string, any>;
 const root = document.querySelector<HTMLFormElement>("#content-editor");
@@ -12,6 +13,7 @@ if (root && initial?.textContent) {
   const bootstrap = JSON.parse(initial.textContent);
   let current = bootstrap.document;
   let data: Data = structuredClone(current.draft);
+  const updatePreview = siteContentPreview(bootstrap.key, () => data);
   let dirty = false;
   let busy = false;
   const fields = document.querySelector<HTMLElement>("#editor-fields")!;
@@ -66,6 +68,7 @@ if (root && initial?.textContent) {
   const changed = (updateToc = true) => {
     dirty = true;
     if (updateToc) renderToc();
+    updatePreview();
   };
   const sectionId = (key: string) => `editor-section-${key}`;
   function markTarget(element: HTMLElement, targetId: string) {
@@ -359,6 +362,7 @@ if (root && initial?.textContent) {
     fields.replaceChildren();
     renderObject(bootstrap.defaults, data, fields);
     renderToc();
+    updatePreview();
     (document.querySelector("#restore-content") as HTMLButtonElement).disabled =
       !current.previous;
   };

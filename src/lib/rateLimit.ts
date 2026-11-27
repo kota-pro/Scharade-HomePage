@@ -1,4 +1,3 @@
-const layoutBuckets=new Map<string,{count:number;until:number}>();
 import crypto from "node:crypto";
 import type { APIContext } from "astro";
 import { readData, writeData, withStoreLock } from "./store.ts";
@@ -6,6 +5,8 @@ import { env } from "./config.ts";
 import { isIP } from "node:net";
 
 type Bucket = { count: number; until: number };
+const layoutBuckets = new Map<string, Bucket>();
+const sitePreviewBuckets = new Map<string, Bucket>();
 type Context = Pick<APIContext, "request" | "url" | "locals" | "clientAddress">;
 function clientIdentity(context: Context) {
   const forwarded = env("TRUST_PROXY") === "1" ? context.request.headers.get("x-real-ip") : null;
@@ -17,6 +18,18 @@ function activeBuckets() {
   const buckets = readData<Record<string, Bucket>>("rate-limit.json", {});
   for (const [key, bucket] of Object.entries(buckets)) if (bucket.until <= Date.now()) delete buckets[key];
   return buckets;
+}
+function allowSitePreview(key: string, limit: number) {
+  const now = Date.now();
+  if (sitePreviewBuckets.size >= 10_000) {
+    for (const [id, bucket] of sitePreviewBuckets) if (bucket.until <= now) sitePreviewBuckets.delete(id);
+  }
+  const existing = sitePreviewBuckets.get(key);
+  if (!existing && sitePreviewBuckets.size >= 10_000) return false;
+  const bucket = !existing || existing.until <= now ? { count: 0, until: now + 60_000 } : existing;
+  bucket.count++;
+  sitePreviewBuckets.set(key, bucket);
+  return bucket.count <= limit;
 }
 export async function checkLoginAttempts(context: Context, email: string) {
   return withStoreLock("rate-limit", () => {
@@ -71,6 +84,10 @@ export async function checkRateLimit(
     if(layoutBuckets.size>10000)for(const [k,v] of layoutBuckets)if(v.until<=now)layoutBuckets.delete(k);
     const bucket=layoutBuckets.get(key);const current=!bucket||bucket.until<=now?{count:0,until:now+(presence?1000:60000)}:bucket;
     if(!bucket&&layoutBuckets.size>=10000)return false;current.count++;layoutBuckets.set(key,current);return current.count<=(presence?40:300);
+  }
+  if (/^\/api\/admin\/content\/[^/]+\/preview\/?$/.test(p)) {
+    const identity = context.locals.user?.id ?? clientIdentity(context);
+    return allowSitePreview(`${context.locals.user ? "account" : "ip"}:${identity}`, context.locals.user ? 240 : 30);
   }
   const sensitive =
     p === "/api/contact" ||

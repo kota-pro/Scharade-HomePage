@@ -24,15 +24,15 @@ async function jump(page: Page, href: string) {
   })).toBe(true);
 }
 
-test("editor contents navigate all seven pages below the fixed header on mobile and desktop", async ({ page }) => {
+test("editor contents navigate all pages below the fixed header on mobile and desktop", async ({ page }) => {
   test.setTimeout(90000);
   const posts: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST") posts.push(request.url());
+    if (request.method() === "POST" && !new URL(request.url()).pathname.endsWith("/preview")) posts.push(request.url());
   });
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const key of ["common", "home", "about", "gallery", "portfolio", "contact", "disclaimer"]) {
+    for (const key of ["common", "home", "about", "gallery", "portfolio", "contact", "disclaimer", "membershipRules"]) {
       expect((await page.goto(`/Admin/content/${key}`))?.status()).toBe(200);
       await expect(page.getByRole("navigation", { name: "目次", exact: true })).toBeVisible();
       await expect(page.locator(".admin-intro > h2 + #editor-toc")).toHaveCount(1);
@@ -43,6 +43,7 @@ test("editor contents navigate all seven pages below the fixed header on mobile 
         }),
       )).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      if (width === 1440) await expect(page.frameLocator("#site-content-preview iframe").locator("main")).toBeVisible();
       const sections = page.locator("#editor-toc-list > li > a");
       await jump(page, (await sections.nth(await sections.count() - 2).getAttribute("href"))!);
       await jump(page, "#editor-actions");

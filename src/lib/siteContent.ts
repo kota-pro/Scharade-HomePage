@@ -39,6 +39,7 @@ export type ContentDocument<T = unknown> = {
   updatedAt: string | null;
   publishedAt: string | null;
 };
+export type SiteContentPreview = { key: PageKey; data: SiteDefaults[PageKey] };
 type State = {
   schemaVersion: 1;
   pages: Partial<Record<PageKey, ContentDocument>>;
@@ -121,9 +122,15 @@ export function publishedMembershipRules() {
 export function getContent<K extends PageKey>(
   key: K,
   preview = false,
+  livePreview?: SiteContentPreview,
 ): SiteDefaults[K] {
+  if (livePreview?.key === key) return livePreview.data as SiteDefaults[K];
   const document = contentDocument(key);
   return preview ? document.draft : document.published;
+}
+
+export function pageContent<K extends PageKey>(key: K, locals: Pick<App.Locals, "preview" | "liveSitePreview">) {
+  return getContent(key, locals.preview, locals.liveSitePreview);
 }
 
 export function contentText(text: string, common: SiteDefaults["common"], encode: (value: string) => string = String) {
@@ -137,7 +144,12 @@ export function contentText(text: string, common: SiteDefaults["common"], encode
 export function validateContent(
   key: PageKey,
   input: unknown,
+  livePreview = false,
 ): SiteDefaults[PageKey] {
+  function invalidLink(message: string) {
+    if (livePreview) return "";
+    throw new Error(message);
+  }
   function visit(template: unknown, value: unknown, field = "", path = ""): unknown {
     if (key === "home" && field === "excludedPhotoIds") return parseHomePhotoExclusions(value);
     if (Array.isArray(template)) {
@@ -174,8 +186,10 @@ export function validateContent(
         !Number.isFinite(value) ||
         value < 0 ||
         value > 10_000_000
-      )
+      ) {
+        if (livePreview) return 0;
         throw new Error("数値を確認してください。");
+      }
       return value;
     }
     if (typeof value !== "string" || value.length > 20_000)
@@ -192,10 +206,10 @@ export function validateContent(
       try {
         url = new URL(text);
       } catch {
-        throw new Error("リンクまたは写真のURLを確認してください。");
+        return invalidLink("リンクまたは写真のURLを確認してください。");
       }
       if (url.protocol !== "https:" || url.username || url.password)
-        throw new Error("HTTPSのURLを指定してください。");
+        return invalidLink("HTTPSのURLを指定してください。");
       if (
         field === "image" &&
         !(
@@ -203,9 +217,9 @@ export function validateContent(
           url.hostname.endsWith(".microcms-assets.io")
         )
       )
-        throw new Error("写真はアップロードした画像を選択してください。");
+        return invalidLink("写真はアップロードした画像を選択してください。");
     }
-    if (field === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text))
+    if (!livePreview && field === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text))
       throw new Error("メールアドレスを確認してください。");
     return text;
   }

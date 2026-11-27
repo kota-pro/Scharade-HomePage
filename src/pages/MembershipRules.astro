@@ -2,7 +2,7 @@
 import PolicyPage from "../components/PolicyPage.astro";
 import { getContent, publishedMembershipRules } from "../lib/siteContent";
 
-const rules = Astro.locals.membershipRulesPreview ? getContent("membershipRules", true) : publishedMembershipRules();
+const rules = Astro.locals.membershipRulesPreview ? getContent("membershipRules", true, Astro.locals.liveSitePreview) : publishedMembershipRules();
 if (!rules) return Astro.rewrite("/404");
 ---
 

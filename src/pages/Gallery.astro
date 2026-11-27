@@ -1,6 +1,6 @@
 ---
 import PageTopNav from "../components/PageTopNav.astro";
-import { getContent } from "../lib/siteContent";
+import { pageContent } from "../lib/siteContent";
 import Layout from "../layouts/Layout.astro";
 import "../styles/UA+reset.css";
 import "../styles/Gallery.css";
@@ -15,7 +15,7 @@ import {
 
 let albums: GalleryAlbum[] = [];
 let apiError = "";
-const content = getContent("gallery", Astro.locals.preview);
+const content = pageContent("gallery", Astro.locals);
 
 try {
   albums = (await getGalleryAlbums()).filter(album => galleryAlbumAllowed(album, Astro.locals.user));

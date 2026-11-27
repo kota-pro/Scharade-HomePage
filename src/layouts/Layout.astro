@@ -18,7 +18,7 @@ import PrivateMobileNav from "../components/PrivateMobileNav.astro";
 import Help from '../components/Help.astro';
 import AdminViewBanner from '../components/AdminViewBanner.astro';
 import { breadcrumbsFor, type BreadcrumbItem } from "../lib/breadcrumbs";
-import { getContent, isPageKey, publishedMembershipRules } from "../lib/siteContent";
+import { pageContent, isPageKey, publishedMembershipRules } from "../lib/siteContent";
 import { photoVisitor } from "../lib/photoVisitor";
 interface Props {
   title?: string;
@@ -27,7 +27,7 @@ interface Props {
   wideContent?: boolean;
   memberArea?: "member" | "staff" | "admin";
 }
-const common = getContent("common", Astro.locals.preview);
+const common = pageContent("common", Astro.locals);
 const {
   title,
   wideContent = false,
@@ -43,6 +43,7 @@ const needsPhotoViewer = Astro.url.pathname === "/" || /^\/(?:Portfolio|Gallery)
 if (needsPhotoViewer) photoVisitor({ cookies: Astro.cookies, url: Astro.url });
 const membershipRulesLive = Boolean(publishedMembershipRules());
 const preview = Astro.locals.preview || Astro.locals.membershipRulesPreview;
+const embeddedPreview = Boolean(Astro.locals.liveSitePreview);
 const editorKey = Astro.locals.membershipRulesPreview ? "membershipRules" : Astro.url.searchParams.get("editor") ?? "";
 const editorLink = isPageKey(editorKey)
   ? `/Admin/content/${editorKey}`
@@ -94,7 +95,7 @@ const memberHome = Boolean(memberArea && ["/Member", "/Management", "/Dashboard"
 	<body data-member-area={memberArea} data-member-home={memberHome ? "1" : undefined} data-app-shell={appShell ? "1" : undefined} data-app-client={Astro.locals.appShell ? "1" : undefined} data-error-report-route={Astro.routePattern}>
 		{!appShell && <Header {membershipRulesLive} />}
         <AdminViewBanner />
-        {preview && <aside class="preview-banner"><strong>下書きのプレビュー</strong> この内容はまだ公開されていません。 <a href={editorLink}>編集画面へ戻る</a></aside>}
+        {preview && !embeddedPreview && <aside class="preview-banner"><strong>下書きのプレビュー</strong> この内容はまだ公開されていません。 <a href={editorLink}>編集画面へ戻る</a></aside>}
         {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
 		<main id="main-content">
 		<slot name="main-slot" />
@@ -111,11 +112,13 @@ const memberHome = Boolean(memberArea && ["/Member", "/Management", "/Dashboard"
 		</main>
 		{!appShell && <Footer {membershipRulesLive} />}
 		{memberArea && !Astro.locals.appShell && Astro.locals.user?.approved && <PrivateMobileNav />}
-		{needsPhotoViewer && <PhotoDialog />}
-		{Astro.locals.user?.approved && <PhotoNotifications />}
-		{Astro.locals.user?.approved && <PhotoLikers />}
-		<SessionGuard />
-		<Help />
+		{!embeddedPreview && <>
+			{needsPhotoViewer && <PhotoDialog />}
+			{Astro.locals.user?.approved && <PhotoNotifications />}
+			{Astro.locals.user?.approved && <PhotoLikers />}
+			<SessionGuard />
+			<Help />
+		</>}
 		<script>import "../scripts/mobileBridge";</script>
 		<script>import { setupNotices } from "../scripts/siteNotice"; setupNotices();</script>
         <script>import { setupSiteErrors } from '../scripts/siteErrors'; setupSiteErrors();</script>

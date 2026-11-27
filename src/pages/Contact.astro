@@ -3,9 +3,9 @@ import PageTopNav from "../components/PageTopNav.astro";
 import PopupCloseButton from "../components/PopupCloseButton.astro";
 import '../styles/UA+reset.css';
 import Layout from '../layouts/Layout.astro';
-import {getContent} from '../lib/siteContent';
+import {pageContent} from '../lib/siteContent';
 import SiteBody from "../components/SiteBody.astro";
-const content = getContent("contact", Astro.locals.preview);
+const content = pageContent("contact", Astro.locals);
 ---
 <Layout>
 <Fragment slot="main-slot">

@@ -7,6 +7,7 @@ declare namespace App {
     adminView: import("./lib/adminViewState").AdminView | null;
     preview: boolean;
     membershipRulesPreview: boolean;
+    liveSitePreview?: import("./lib/siteContent").SiteContentPreview;
     appShell: boolean;
   }
 }
