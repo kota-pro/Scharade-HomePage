@@ -1,11 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fixtureLogin } from "./fixture-auth";
 
 const origin = "http://127.0.0.1:4329";
 const editorUrl = "/Admin/content/membershipRules";
 const contentApi = "/api/admin/content/membershipRules";
+
+async function expectActivityRuleLines(container: Page | Locator) {
+  const activityRule = container.getByRole("heading", { name: "第4条（活動）", exact: true }).locator("xpath=following-sibling::p[1]");
+  expect((await activityRule.innerText()).split("\n")).toEqual([
+    "本会は、前条の目的を達成するため、次の活動を行う。",
+    "（1） 撮影会および撮影旅行の実施",
+    "（2） 写真展の開催および作品の発表",
+    "（3） 合宿の実施",
+    "（4） 講評会・勉強会の実施",
+    "（5） その他、本会の目的を達成するために必要な活動",
+  ]);
+}
 
 async function login(page: Page, id: string) {
   const response = await fixtureLogin(page.request, "/api/auth/login", {
@@ -44,6 +56,10 @@ test("staff can publish formatted rules and the public signup reads the same ver
     await expect(page.getByRole("heading", { name: "Membership Rulesの編集" })).toBeVisible();
     expect((await page.request.get("/api/admin/content/disclaimer")).status()).toBe(403);
 
+    await page.getByRole("button", { name: "プレビュー", exact: true }).click();
+    await expectActivityRuleLines(page);
+    await page.getByRole("link", { name: "編集画面へ戻る" }).click();
+
     const firstSection = page.locator("#editor-section-sections-1");
     await firstSection.getByRole("button", { name: "セクション内見出しを追加", exact: true }).click();
     const entry = firstSection.locator(".admin-list-item").last();
@@ -68,6 +84,7 @@ test("staff can publish formatted rules and the public signup reads the same ver
     for (const { width, height } of [{ width: 320, height: 480 }, { width: 390, height: 850 }, { width: 568, height: 320 }, { width: 1440, height: 850 }]) {
       await publicPage.setViewportSize({ width, height });
       expect((await publicPage.goto("/MembershipRules"))?.status()).toBe(200);
+      await expectActivityRuleLines(publicPage);
       await expect(publicPage.getByRole("heading", { name: "Membership Rules", exact: true })).toBeVisible();
       await expect(publicPage.getByRole("heading", { name: "第27条（定めのない事項）" })).toBeVisible();
       await expect(publicPage.locator("footer a[href='/MembershipRules']")).toHaveAttribute("aria-current", "page");
@@ -98,6 +115,7 @@ test("staff can publish formatted rules and the public signup reads the same ver
     await publicPage.keyboard.press("Enter");
     const rulesDialog = publicPage.getByRole("dialog", { name: "写団シャレード規約" });
     await expect(rulesDialog.locator("strong")).toHaveText("書式を付けた会員規約");
+    await expectActivityRuleLines(rulesDialog);
     await publicPage.keyboard.press("Escape");
     await expect(link).toBeFocused();
     await expect(checkbox).not.toBeChecked();

@@ -10,7 +10,7 @@ const links = new Map([
   ["アプリのプライバシーポリシー", "/AppPrivacy"],
 ]);
 const tokens = /(Contact|アカウント削除の申請ページ|アプリのプライバシーポリシー)/g;
-const linkedParts = (part: string) => disclaimer ? part.split(tokens).map(text => ({ text, href: links.get(text) })) : [{ text, href: undefined }];
+const linkedParts = (part: string) => disclaimer ? part.split(tokens).map(text => ({ text, href: links.get(text) })) : [{ text: part, href: undefined }];
 const rendered = html === undefined ? undefined : siteBodyHtml(html, "block");
 const linkedHtml = disclaimer && rendered ? rendered.replace(/<a(?:\s[^>]*)?>[\s\S]*?<\/a>|<[^>]+>|[^<]+/gi, part =>
   part.startsWith("<") ? part : linkedParts(part).map(({ text, href }) => href ? `<a class="href-anchor" href="${href}">${text}</a>` : text).join("")) : rendered;
