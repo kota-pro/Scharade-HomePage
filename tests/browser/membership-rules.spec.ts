@@ -30,7 +30,7 @@ test.beforeEach(async ({ context }) => {
   await context.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
 });
 
-test("staff can publish formatted rules and the public signup reads the same version", async ({ page, context, browser }, info) => {
+test("executives can publish rules and all members can read the published version", async ({ page, context, browser }, info) => {
   test.setTimeout(90000);
   const dataDir = JSON.parse(fs.readFileSync(".data/browser-fixture-path.json", "utf8")).directory;
   const siteContent = path.join(dataDir, "site-content.json");
@@ -51,6 +51,19 @@ test("staff can publish formatted rules and the public signup reads the same ver
     expect((await page.goto(editorUrl))?.status()).toBe(403);
     await context.clearCookies();
     await login(page, "planner");
+    await page.goto("/Management");
+    await expect(page.locator(`main a[href="${editorUrl}"]`)).toHaveCount(0);
+    expect((await page.goto(editorUrl))?.status()).toBe(403);
+    expect((await page.goto("/MembershipRules?preview=draft"))?.status()).toBe(404);
+    expect((await page.request.get(contentApi)).status()).toBe(403);
+    for (const action of ["save", "publish", "restore"]) {
+      const response = await page.request.post(contentApi, { headers: { Origin: origin }, data: { action, revision: 0 } });
+      expect(response.status()).toBe(403);
+    }
+    const liveDenied = await page.request.post(`${contentApi}/preview`, { headers: { Origin: origin }, data: {} });
+    expect(liveDenied.status()).toBe(403);
+    await context.clearCookies();
+    await login(page, `photo-executive-${info.project.name}`);
     await page.goto("/Management");
     await page.locator(`main a[href="${editorUrl}"]`).click();
     await expect(page.getByRole("heading", { name: "Membership Rulesの編集" })).toBeVisible();
@@ -137,6 +150,9 @@ test("staff can publish formatted rules and the public signup reads the same ver
     await expect(submit).toBeEnabled();
     await checkbox.uncheck();
     await expect(submit).toBeDisabled();
+    expect((await page.goto("/Member"))?.status()).toBe(200);
+    await expect(page.locator('footer a[href="/MembershipRules"]')).toBeVisible();
+    await expect(page.locator(`main a[href="${editorUrl}"]`)).toHaveCount(0);
     await context.clearCookies();
     await login(page, "admin");
     expect((await page.request.get(contentApi)).status()).toBe(200);
@@ -144,9 +160,13 @@ test("staff can publish formatted rules and the public signup reads the same ver
     const editLinks = await page.locator('.admin-section[aria-labelledby="content-heading"] > ul > li > a').evaluateAll(links => links.map(link => link.getAttribute("href")));
     expect(editLinks.indexOf(editorUrl)).toBe(editLinks.indexOf("/Admin/content/disclaimer") + 1);
     await context.clearCookies();
-    await login(page, `photo-executive-${info.project.name}`);
-    expect((await page.request.get(contentApi)).status()).toBe(200);
-    expect((await page.request.get("/api/admin/content/disclaimer")).status()).toBe(403);
+    await login(page, "other");
+    expect((await page.goto("/Member"))?.status()).toBe(200);
+    await expect(page.locator(`main a[href="${editorUrl}"]`)).toHaveCount(0);
+    await expect(page.locator('main a[href="/MembershipRules"]')).toHaveCount(0);
+    await expect(page.locator('#site-menu a[href="/MembershipRules"]')).toHaveCount(1);
+    await page.locator('footer a[href="/MembershipRules"]').click();
+    await expect(page.getByRole("heading", { name: "Membership Rules", exact: true })).toBeVisible();
     expect(errors, info.project.name).toEqual([]);
   } finally {
     await guest.close();

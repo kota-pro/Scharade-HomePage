@@ -1,11 +1,11 @@
 ---
 import { isAdmin } from "../../lib/auth";
 import AdminLayout from "../../layouts/AdminLayout.astro";
-import { pageDefinitions } from "../../lib/siteContent";
+import { canEditSiteContent, isPageKey, pageDefinitions } from "../../lib/siteContent";
 import MemberIcon from "../../components/MemberIcon.astro";
 import { isSiteManagement } from "../../lib/accountVisibility.ts";
 const administrator = isAdmin(Astro.locals.user);
-const pages = Object.entries(pageDefinitions).filter(([key]) => administrator || key === "membershipRules");
+const pages = Object.entries(pageDefinitions).filter(([key]) => isPageKey(key) && canEditSiteContent(Astro.locals.user, key));
 const pageIcons = { common: "settings", home: "home", about: "users", gallery: "image", portfolio: "user", contact: "bell", disclaimer: "file", membershipRules: "file" } as const;
 ---
 

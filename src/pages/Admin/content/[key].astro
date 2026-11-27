@@ -10,13 +10,11 @@ import {
 import HomePhotoPicker from "../../../components/HomePhotoPicker.astro";
 import BlogRichEditor from "../../../components/BlogRichEditor.astro";
 import { managementBodyOptions } from "../../../lib/blogManagement";
-import { isExecutive } from "../../../lib/roles";
 const key = Astro.params.key ?? "";
 if (!isPageKey(key)) return Astro.redirect("/404");
 if (!canEditSiteContent(Astro.locals.user, key)) return Astro.redirect("/403");
 const page = pageDefinitions[key];
 const document = contentDocument(key);
-const staff = key === "membershipRules" && !isExecutive(Astro.locals.user);
 const initial = JSON.stringify({
   key,
   document,
@@ -27,12 +25,10 @@ const initial = JSON.stringify({
 
 <AdminLayout
   title={`${page.title}の編集`}
-  heading={staff ? "Management" : "Admin"}
-  memberArea={staff ? "staff" : "admin"}
   wideContent
   breadcrumbs={[
     { label: "Home", href: "/" },
-    { label: staff ? "Management" : "管理画面", href: staff ? "/Management" : "/Admin" },
+    { label: "管理画面", href: "/Admin" },
     { label: "ページ編集" },
     { label: page.title },
   ]}

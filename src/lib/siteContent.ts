@@ -12,7 +12,7 @@ import { audit } from "./audit.ts";
 import { parseHomePhotoExclusions } from "./homePhotos.ts";
 import { cleanSiteBody, siteBodyText } from "./siteBody.ts";
 import { siteBodyMode } from "./siteBodyFields.ts";
-import { isAdmin, isStaff } from "./roles.ts";
+import { isAdmin, isExecutive } from "./roles.ts";
 
 export const pageDefinitions: Record<PageKey, { title: string; path: string }> =
   {
@@ -28,8 +28,8 @@ export const pageDefinitions: Record<PageKey, { title: string; path: string }> =
 export function isPageKey(key: string): key is PageKey {
   return Object.hasOwn(pageDefinitions, key);
 }
-export function canEditSiteContent(user: Parameters<typeof isStaff>[0], key: PageKey) {
-  return key === "membershipRules" ? isStaff(user) : isAdmin(user);
+export function canEditSiteContent(user: Parameters<typeof isExecutive>[0], key: PageKey) {
+  return key === "membershipRules" ? isExecutive(user) : isAdmin(user);
 }
 export type ContentDocument<T = unknown> = {
   revision: number;

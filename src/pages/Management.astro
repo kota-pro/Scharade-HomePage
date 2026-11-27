@@ -5,6 +5,7 @@ import StaffLayout from "../layouts/StaffLayout.astro";
 import { readActivities } from "../lib/activities";
 import { activityDate } from "../lib/activityTypes";
 import { isExecutive } from "../lib/roles.ts";
+import { canEditSiteContent } from "../lib/siteContent";
 const data = readActivities();
 const events = [...data.events].sort((a, b) =>
   b.createdAt.localeCompare(a.createdAt),
@@ -26,12 +27,12 @@ const events = [...data.events].sort((a, b) =>
       <li><a href="/Management/blog"><MemberIcon kind="file" /><span class="admin-item-label">Activityのブログ管理</span><span class="admin-item-description">記事の作成・編集・公開<span class="private-link-arrow" aria-hidden="true"> →</span></span></a></li>
     </ul>
   </section>
-  <section class="admin-section" aria-labelledby="management-page-content">
+  {canEditSiteContent(Astro.locals.user, "membershipRules") && <section class="admin-section" aria-labelledby="management-page-content">
     <h2 id="management-page-content">サイト情報・ページ編集</h2>
     <ul class="admin-link-list">
       <li><a href="/Admin/content/membershipRules"><MemberIcon kind="file" /><span class="admin-item-label">Membership Rules</span><span class="admin-item-description">会員規約を編集する<span class="private-link-arrow" aria-hidden="true"> →</span></span></a></li>
     </ul>
-  </section>
+  </section>}
   <section class="admin-section">
     <h2>企画・通知</h2>
     <ul class="admin-link-list">

@@ -139,7 +139,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const rulesEditor = /^\/(?:Admin\/content\/membershipRules|api\/admin\/content\/membershipRules(?:\/preview)?)\/?$/.test(pathname);
     const allowed = rulesEditor ? canEditSiteContent(user, "membershipRules") : executiveSection ? isExecutive(user) : isAdmin(user);
     if (!allowed) {
-      const message = rulesEditor ? "運営以上の権限が必要です。" : "管理者権限が必要です。";
+      const message = rulesEditor ? "幹部以上の権限が必要です。" : "管理者権限が必要です。";
       if (pathname.startsWith("/api/"))
         return json(
           { ok: false, message },
