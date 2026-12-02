@@ -637,6 +637,7 @@ test("two-source roster preview shows explicit declines and grade changes, appli
       .getByRole("button", { name: "対応を確認して連携を保存", exact: true })
       .click(),
   ]);
+  await page.getByText("春秋の入会・継続名簿の参照先を設定", { exact: true }).click();
   const form = page
     .locator('form[data-activity-action="roster.preview"]')
     .filter({ has: page.locator('[name="mode"][value="term"]') });

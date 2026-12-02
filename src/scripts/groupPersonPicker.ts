@@ -1,5 +1,5 @@
 type Person = { id: string; name: string };
-const normalize = (value: string) =>
+export const normalizePersonSearch = (value: string) =>
   value.normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase("ja");
 export function setupPersonPicker(container: HTMLElement, people: Person[]) {
   const input = container.querySelector<HTMLInputElement>(
@@ -11,9 +11,9 @@ export function setupPersonPicker(container: HTMLElement, people: Person[]) {
   const status = container.querySelector<HTMLElement>("[data-person-matches]")!;
   const emptyLabel = select.options[0]?.textContent || "選択してください";
   const update = () => {
-    const query = normalize(input.value),
+    const query = normalizePersonSearch(input.value),
       current = select.value;
-    const matches = people.filter((p) => normalize(p.name).includes(query));
+    const matches = people.filter((p) => normalizePersonSearch(p.name).includes(query));
     const options = matches.map(
       (p) => new Option(p.name, p.id, false, p.id === current),
     );

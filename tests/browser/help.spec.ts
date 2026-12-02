@@ -156,7 +156,7 @@ test('site-management tasks contain administrative follow-ups and can start rost
   await expect(page).toHaveURL(/\/Admin\/grouping-roster$/);
   if (task.guideId === 'roster') {
     await page.locator('[data-help-next]').click();
-    await expect(page.locator('[data-activity-action="roster.preview"] input[type="url"]').first()).toHaveClass(/help-target/);
+    await expect(page.locator('[data-roster-term-preview] [name="admissionUrl"]')).toHaveClass(/help-target/);
   } else await expect(page.locator('[data-roster-account-search]')).toHaveClass(/help-target/);
 });
 test('shift management guidance opens the correct sections and tabs without saving', async ({ page }, info) => {

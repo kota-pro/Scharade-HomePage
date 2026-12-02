@@ -361,9 +361,9 @@ blueprints.push(
     step(p, 'return', '切り替え後の確認と終了', '画面上部のロール表示を確認してください。「表示の切り替え」で再選択、画面上部の復帰ボタンで終了できます。切り替え後は、その権限のヘルプを利用できます。', '.admin-view-options'),
   ], 'staff'),
   b('roster-link', '名簿とアカウントの未連携を解消する', '本人の名簿の回答を確認し、アカウントとの対応を保存します。', ['名簿の未連携', '名簿とアカウント', '氏名一致の候補'], '/Admin/grouping-roster', /^$/, p => [
-    step(p, 'search', '未連携のアカウントを検索する', '名前やメールなどで対象を絞り込みます。候補だけで本人を確定せず、回答を照合してください。', '[data-roster-account-search]'),
+    step(p, 'search', '未連携のアカウントを検索する', 'アカウント名・名簿の氏名・LINE名で検索し、連携状態を「未連携（候補を含む）」にします。候補が表示されても、本人の回答を照合してください。', '[data-roster-account-search]'),
     step(p, 'match', '本人の名簿回答を選択する', '行にある選択欄から、本人と確認できた名簿の回答を選びます。', '[data-roster-user]'),
-    step(p, 'save', '名簿との対応を保存する', '選んだ回答とアカウント名を再度確認し、該当行の保存を押します。', '[data-activity-action="roster.link"] button[type="submit"]'),
+    step(p, 'save', '名簿との対応を保存する', '表示中の行と、連携先の選択を操作した行を確認し、「対応を確認して連携を保存」を押します。', '[data-activity-action="roster.link"] button[type="submit"]'),
   ], 'executive', true),
   b('roster-retry', '名簿・Portfolioの反映エラーを再確認する', '統合名簿の保存やPortfolioの更新状況を確認して再試行します。', ['名簿の保存に失敗', 'Portfolioの学年反映', '名簿を再試行'], '/Admin/grouping-roster', /^$/, p => [
     step(p, 'portfolio', 'Portfolioへの反映状況を確認する', 'エラーになった学年などの更新があれば、対象と原因を確認します。', '[data-activity-action="roster.retry"] [data-status], [data-activity-action="roster.retry"]'),
@@ -641,9 +641,9 @@ function contextualSteps(id: string, p: string, fallback: HelpStep[], user?: Use
     step(p, 'apply', '確認した内容を適用する', '適用すると確認した変更が名簿へ反映されます。', '[data-activity-action="roster.apply"] button[type="submit"]'),
   ] : [
     overview(p, '入会・継続の参照先と、名簿からアカウントへの反映を管理します。'),
-    step(p, 'source', '入会フォームの参照先を指定する', '入会フォームの回答を取得するURLを入力します。回答シートならgid付きのURLを指定します。', '[data-activity-action="roster.preview"] [name="admissionUrl"], [data-activity-action="roster.preview"] input[type="url"]'),
+    step(p, 'source', '入会フォームの参照先を指定する', '入会フォームの回答を取得するURLを入力します。回答シートならgid付きのURLを指定します。', '[data-activity-action="roster.preview"] [name="admissionUrl"]'),
     step(p, 'continuation', '継続フォームの参照先を指定する', '継続フォームの回答を取得する場合は、対応するURLを入力してください。', '[data-activity-action="roster.preview"] [name="continuationUrl"]'),
-    step(p, 'preview', '取得内容の確認画面を開く', '取得した名簿と現在の名簿の違いをプレビューで確認します。', '[data-activity-action="roster.preview"] button[type="submit"]'),
+    step(p, 'preview', '取得内容の確認画面を開く', '取得した名簿と現在の名簿の違いをプレビューで確認します。', '[data-roster-term-preview] button[type="submit"]'),
     step(p, 'link', '未連携のアカウントを確認する', '氏名一致の候補を本人の回答と照合し、該当するアカウントに連携します。', '[data-roster-account-search]', { details: ['roster-link'] }),
     step(p, 'retry', '名簿反映のエラーを確認する', '統合名簿やPortfolioの反映状況は、エラーが表示された項目を確認してください。', '[data-activity-action="roster.retry"], [data-activity-action="roster.sync"]', { details: ['roster-retry'] }),
   ];

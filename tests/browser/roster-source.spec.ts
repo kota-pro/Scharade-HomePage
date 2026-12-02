@@ -1,4 +1,4 @@
-import { fixtureLogin } from "./fixture-auth";
+import { fixtureLogin, restoreFixtureRoster } from "./fixture-auth";
 import { test, expect, type Page } from "@playwright/test";
 import { activityRosterUrl } from "../../src/lib/activityRoster";
 const origin = "http://127.0.0.1:4329";
@@ -13,6 +13,84 @@ async function submit(page: Page, action: string, button: string) {
     .click();
   await navigation;
 }
+test("roster searches saved and suggested names, and saves only shown or edited rows", async ({ page }, info) => {
+  await page.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+  expect((await fixtureLogin(page.request, "/api/auth/login", {
+    headers: { Origin: origin },
+    data: { email: "admin@example.invalid", password: "fixture-password-123" },
+  })).status()).toBe(200);
+  await restoreFixtureRoster(page.request);
+  await page.goto("/Admin/grouping-roster?saved=1");
+  await expect(page.getByText("名簿を更新しました。", { exact: true })).toBeVisible();
+  const form = page.locator('form[data-activity-action="roster.link"]');
+  const search = form.getByRole("searchbox", { name: "連携するアカウントを検索", exact: true });
+  const filter = form.getByRole("combobox", { name: "連携状態", exact: true });
+  const visible = form.locator("[data-roster-account-status]:visible");
+  const person = (id: number) => form.locator(`[data-roster-user="activity-${id}"]`);
+  const save = form.getByRole("button", { name: "対応を確認して連携を保存", exact: true });
+  const key = (id: number) => person(0).locator("option").filter({ hasText: `（line${id}）` }).getAttribute("value");
+  const [key0, key1, key2] = await Promise.all([key(0), key(1), key(2)]);
+  expect(key0 && key1 && key2).toBeTruthy();
+  const seeded = await page.request.post("/api/member/activities", {
+    headers: { Origin: origin },
+    data: {
+      action: "roster.link",
+      revision: Number(await form.getAttribute("data-revision")),
+      bindings: { "activity-0": key1, "activity-1": "", "activity-2": "", "activity-3": "" },
+    },
+  });
+  expect(seeded.status(), await seeded.text()).toBe(200);
+  await page.reload();
+
+  await filter.selectOption("linked");
+  await search.fill("撮影会員　activity-1");
+  await expect(visible).toHaveCount(1);
+  await expect(visible.first()).toHaveAttribute("data-roster-account-name", "撮影会員 activity-0");
+  await search.fill("ＬＩＮＥ １");
+  await expect(visible).toHaveCount(1);
+  await search.press("Enter");
+  await expect(form).not.toHaveAttribute("data-dirty", "true");
+
+  await filter.selectOption("unlinked");
+  await expect(visible).toHaveCount(0);
+  await expect(form.locator("[data-roster-account-count]")).toContainText("見つかりません");
+  await expect(save).toBeDisabled();
+
+  await filter.selectOption("linked");
+  await person(0).selectOption(key0!);
+  await filter.selectOption("candidate");
+  await search.fill("line2");
+  await expect(visible).toHaveCount(1);
+  await expect(visible.first()).toContainText("氏名一致候補（未確定）");
+  await expect(person(0)).toHaveValue(key0!);
+  await expect(person(0)).toBeHidden();
+  await expect(form.locator("[data-roster-account-count]")).toContainText("1 /");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    if (width !== 320) await page.locator("#roster-accounts").screenshot({ path: info.outputPath(`roster-accounts-${width}.png`) });
+  }
+
+  const request = page.waitForRequest((request) =>
+    request.method() === "POST" && request.url().endsWith("/api/member/activities"));
+  await submit(page, "roster.link", "対応を確認して連携を保存");
+  expect((await request).postDataJSON().bindings).toEqual({
+    "activity-0": key0,
+    "activity-2": key2,
+  });
+  await filter.selectOption("linked");
+  await search.fill("line0");
+  await expect(visible).toHaveCount(1);
+  await expect(person(0)).toHaveValue(key0!);
+  await filter.selectOption("candidate");
+  await search.fill("line3");
+  await expect(visible).toHaveCount(1);
+  await expect(visible.first()).toHaveAttribute("data-roster-account-status", "candidate");
+  await search.fill("");
+  await filter.selectOption("all");
+  expect(await visible.count()).toBeGreaterThan(2);
+});
+
 test("administrator previews a roster change, confirms departures, preserves links and excludes former members", async ({
   page,
   browser,
@@ -123,6 +201,13 @@ test("administrator previews a roster change, confirms departures, preserves lin
   await expect(page.locator('[data-roster-user="activity-1"]')).toHaveValue(
     key1,
   );
+  const filter = page.getByRole("combobox", { name: "連携状態", exact: true });
+  await filter.selectOption("retired");
+  await page.locator("[data-roster-account-search]").fill("line0");
+  await expect(page.locator("[data-roster-account-status]:visible")).toHaveCount(1);
+  await expect(page.locator("[data-roster-account-status]:visible")).toContainText("退会扱い");
+  await page.locator("[data-roster-account-search]").fill("");
+  await filter.selectOption("all");
   const updates = page.locator('details.roster-update-status');
   const summary = updates.locator('summary');
   await expect(summary).toHaveText('退会・Portfolioの更新状況');

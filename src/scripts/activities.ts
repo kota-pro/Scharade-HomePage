@@ -4,6 +4,7 @@ import { bindRecipientPicker } from "./recipientPicker";
 import type { Participant } from "../lib/activityTypes";
 import { selectedGroups, setupGroupBoard } from "./groupBoard";
 import { setupPersonPicker, createPersonPicker } from "./groupPersonPicker";
+import { setupRosterAccounts } from "./rosterAccounts";
 import { setupEventEditor } from "./activityEventEditor";
 import { initRichBodyEditor } from "./richBodyEditor";
 
@@ -44,17 +45,16 @@ document
     const richFields = new Map([...form.querySelectorAll<HTMLElement>("[data-body-field]")]
       .map(root => [root.dataset.bodyField!, initRichBodyEditor(root)] as const));
     const eventEditor = action === "event.save" ? setupEventEditor(form, richFields) : null;
+    const rosterAccounts = action === "roster.link" ? setupRosterAccounts(form) : null;
     let busy = false;
-    form.addEventListener("input", (event) => {
-      if ((event.target as HTMLElement).hasAttribute("data-person-search"))
-        return;
+    const markDirty = (event: Event) => {
+      if ((event.target as HTMLElement).matches(
+        "[data-person-search], [data-roster-account-search], [data-roster-account-filter]",
+      )) return;
       form.dataset.dirty = "true";
-    });
-    form.addEventListener("change", (event) => {
-      if ((event.target as HTMLElement).hasAttribute("data-person-search"))
-        return;
-      form.dataset.dirty = "true";
-    });
+    };
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (busy) return;
@@ -130,12 +130,11 @@ document
           ),
         };
       if (action === "groups.save") payload.groups = selectedGroups(form);
-      if (action === "roster.link")
-        payload.bindings = Object.fromEntries(
-          [
-            ...form.querySelectorAll<HTMLSelectElement>("[data-roster-user]"),
-          ].map((select) => [select.dataset.rosterUser!, select.value]),
-        );
+      if (rosterAccounts) {
+        const bindings = rosterAccounts.bindings();
+        if (!Object.keys(bindings).length) return;
+        payload.bindings = bindings;
+      }
       if (action === "roster.preview") {
         payload.url = fd.get("url");
         if (fd.get("mode") === "term") payload.year = Number(fd.get("year"));
@@ -209,21 +208,6 @@ document
         form.dataset.busy = "false";
       }
     });
-    if (action === "roster.link") {
-      form.querySelectorAll<HTMLElement>("[data-person-picker]").forEach(picker => {
-        const select = picker.querySelector<HTMLSelectElement>("[data-roster-user]")!;
-        setupPersonPicker(picker, [...select.options].filter(option => option.value).map(option => ({ id: option.value, name: option.textContent || "" })));
-      });
-      const section = form.closest("section")!, input = section.querySelector<HTMLInputElement>("[data-roster-account-search]")!, count = section.querySelector<HTMLElement>("[data-roster-account-count]")!;
-      const rows = [...form.querySelectorAll<HTMLElement>("[data-roster-account-name]")];
-      const key = (s:string) => s.normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase("ja");
-      input.addEventListener("input", () => {
-        const query = key(input.value);
-        rows.forEach(row => { row.hidden = !key(row.dataset.rosterAccountName || "").includes(query); });
-        const visible = rows.filter(row => !row.hidden).length;
-        count.textContent = visible ? `${visible} / ${rows.length}人のアカウントを表示` : "一致するアカウントが見つかりません。";
-      });
-    }
     if (action === "groups.rules") {
       const people: Participant[] = JSON.parse(form.dataset.people!);
       form
