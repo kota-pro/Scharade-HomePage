@@ -167,10 +167,34 @@ test("administrator previews a roster change, confirms departures, preserves lin
   const { runId } = await create.json();
   await getPreview(nextUrl);
   const url = page.url();
-  await expect(page.getByText("退会対象：1人", { exact: false })).toBeVisible();
-  await expect(page.locator(".activity-list")).toContainText(
+  const overview = page.locator("dl.roster-summary");
+  await expect(overview.locator("dt")).toContainText([
+    "取得した回答",
+    "継続対象",
+    "退会対象",
+  ]);
+  await expect(
+    overview.locator("div").filter({ hasText: "退会対象" }).locator("dd"),
+  ).toHaveText("1人");
+  const navigation = page.getByRole("navigation", { name: "名簿の確認項目" });
+  await navigation.getByRole("link", { name: "退会対象", exact: true }).click();
+  await expect(page).toHaveURL(/#preview-departures$/);
+  const departures = page.getByRole("region", { name: "退会扱いになるメンバー" });
+  await expect(departures.locator(".activity-list > li")).toContainText([
     "撮影会員 activity-0",
-  );
+  ]);
+  await expect(
+    departures.getByText("新しい名簿に氏名がない", { exact: true }),
+  ).toBeVisible();
+  await navigation.getByRole("link", { name: "変更の適用", exact: true }).click();
+  await expect(page).toHaveURL(/#preview-apply$/);
+  await expect(
+    page.getByRole("region", { name: "変更を適用" }).getByRole("link", {
+      name: "変更せず名簿ページへ戻る",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/Admin/grouping-roster");
+  await page.goto(url);
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 1200 });
     expect(
@@ -192,7 +216,34 @@ test("administrator previews a roster change, confirms departures, preserves lin
   await expect(
     page.getByRole("link", { name: "2026年度後期テスト名簿", exact: true }),
   ).toHaveAttribute("href", activityRosterUrl);
+  const revision = Number(
+    await page.locator('[data-activity-action="roster.link"]').getAttribute("data-revision"),
+  );
+  const link = await page.request.post("/api/member/activities", {
+    headers: { Origin: origin },
+    data: { action: "roster.link", revision, bindings: { "activity-0": key0 } },
+  });
+  expect(link.status(), await link.text()).toBe(200);
   await page.goto(url);
+  await expect(page.locator(".roster-preview-alert")).toContainText(
+    "名簿が更新されています。名簿ページから変更内容を取得し直してください。",
+  );
+  await expect(page.locator('[data-activity-action="roster.apply"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "名簿ページへ戻る", exact: true }).click();
+  await expect(page).toHaveURL(/\/Admin\/grouping-roster$/);
+
+  const expired = await page.goto("/Admin/grouping-roster/preview?id=missing");
+  expect(expired?.status()).toBe(404);
+  expect(expired?.headers()["x-error-code"]).toBe("SITE-006");
+  await expect(page.locator(".roster-preview-alert")).toContainText(
+    "確認内容が見つからないか、有効期限が切れました。",
+  );
+  await expect(
+    page.getByRole("link", { name: "名簿ページへ戻る", exact: true }),
+  ).toHaveAttribute("href", "/Admin/grouping-roster");
+  await expect(page.locator('[data-activity-action="roster.apply"]')).toHaveCount(0);
+
+  await getPreview(nextUrl);
   await page.getByRole("checkbox").check();
   await submit(page, "roster.apply", "名簿の参照先と退会処理を適用");
   await expect(

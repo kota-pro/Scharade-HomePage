@@ -11,8 +11,12 @@ import {
 import { rosterSourceLinks } from "../../../lib/termRoster";
 import { gradeLabels } from "../../../lib/activityTypes";
 import { displayName } from "../../../lib/groupPresentation";
+import { describeSiteError } from "../../../lib/siteErrors";
+
 if (!isExecutive(Astro.locals.user))
   return new Response("幹部以上の権限が必要です。", { status: 403 });
+
+const rosterPath = "/Admin/grouping-roster";
 const preview = readRosterPreview(
   Astro.locals.user!.id,
   Astro.url.searchParams.get("id") || "",
@@ -20,142 +24,253 @@ const preview = readRosterPreview(
 const summary = preview ? rosterPreviewSummary(preview) : null;
 const stale =
   preview && preview.revision !== (readActivities().roster?.revision ?? 0);
-if (!preview) Astro.response.status = 404;
+if (!preview) {
+  Astro.response.status = 404;
+  // This page provides its own recovery link and uses the standard support code.
+  Astro.response.headers.set("X-Error-Code", describeSiteError("", 404).code);
+}
 ---
 
 <AdminLayout pageClass="admin-roster-page" title="名簿の変更内容を確認">
-  <h2>名簿の変更内容を確認</h2>
+  <div class="admin-intro">
+    <h2>名簿の変更内容を確認</h2>
+    {
+      preview && summary ? (
+        <>
+          {stale ? (
+            <p class="roster-preview-alert" role="alert">
+              名簿が更新されています。名簿ページから変更内容を取得し直してください。
+            </p>
+          ) : (
+            <p>適用する前に、参照先と変更の対象者を確認してください。</p>
+          )}
+          <dl class="roster-summary" aria-label="変更後の名簿の概要">
+            <div>
+              <dt>取得した回答</dt>
+              <dd>{preview.incoming.records.length}件</dd>
+            </div>
+            <div>
+              <dt>継続対象</dt>
+              <dd>{summary.records.filter((row) => row.active).length}人</dd>
+            </div>
+            <div>
+              <dt>退会対象</dt>
+              <dd>{summary.departures.length}人</dd>
+            </div>
+            {summary.reviewRecords.length > 0 && (
+              <div>
+                <dt>回答要確認</dt>
+                <dd>{summary.reviewRecords.length}件</dd>
+              </div>
+            )}
+          </dl>
+          <nav class="admin-toc" aria-label="名簿の確認項目">
+            <ul class="admin-toc-list">
+              <li>
+                <a href="#preview-source">参照先</a>
+              </li>
+              {preview.source.term && (
+                <li>
+                  <a href="#preview-changes">追加・復会・学年変更</a>
+                </li>
+              )}
+              <li>
+                <a href="#preview-departures">退会対象</a>
+              </li>
+              {summary.reviewRecords.length > 0 && (
+                <li>
+                  <a href="#preview-answers">回答の確認</a>
+                </li>
+              )}
+              {summary.unresolved.length > 0 && (
+                <li>
+                  <a href="#preview-links">連携の確認</a>
+                </li>
+              )}
+              {!stale && (
+                <li>
+                  <a href="#preview-apply">変更の適用</a>
+                </li>
+              )}
+            </ul>
+          </nav>
+        </>
+      ) : (
+        <p class="roster-preview-alert" role="alert">
+          確認内容が見つからないか、有効期限が切れました。名簿ページから取得し直してください。
+        </p>
+      )
+    }
+  </div>
+
   {
-    preview && summary ? (
+    preview && summary && (
       <>
-        <section class="admin-section">
-          <h3>新しい参照先</h3>
-          <p>
-            {preview.incoming.title} / {preview.incoming.sheetTitle}
-          </p>
-          <ul>
+        <section
+          class="admin-section admin-editor-target"
+          id="preview-source"
+          aria-labelledby="preview-source-heading"
+        >
+          <div class="roster-preview-heading">
+            <h3 id="preview-source-heading">適用する参照先</h3>
+            <span class="activity-badge">
+              {summary.sourceChanged ? "参照先を変更" : "現在と同じ参照先"}
+            </span>
+          </div>
+          <dl class="roster-preview-sheet">
+            <div>
+              <>
+                <dt>名簿</dt>
+                <dd>{preview.incoming.title}</dd>
+              </>
+            </div>
+            <div>
+              <>
+                <dt>シート</dt>
+                <dd>{preview.incoming.sheetTitle}</dd>
+              </>
+            </div>
+          </dl>
+          <ul class="roster-preview-source-links">
             {rosterSourceLinks(preview.source).map((source) => (
               <li>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">
-                  {source.label}
+                  {source.label}を開く
                 </a>
               </li>
             ))}
           </ul>
           <p>
-            取得した回答：{summary.records.length}人 · 継続対象：
-            {summary.records.filter((r) => r.active).length}人 · 退会対象：
-            {summary.departed.length}人
-          </p>
-          <p>
-            この画面ではまだ変更していません。適用すると、下記の退会対象を班分けから除外し、連携済みPortfolioの学年をOB/OGに更新します。
-          </p>
-          <p>
             {preview.source.term
-              ? "入会・継続の回答を統合します。学年変更・復会した会員のPortfolioも更新し、未変更の会員の学年は一律に再設定しません。"
+              ? "入会・継続の回答を統合します。学年変更・復会した会員のPortfolioの学年を更新します。"
               : summary.sourceChanged
-                ? "参照先が変わるため、適用すると継続メンバーのPortfolioの学年も、新しい名簿の学年に再設定します。"
-                : "参照先は現在と同じです。継続メンバーのPortfolioの学年は再設定しません。"}
+                ? "継続メンバーのPortfolioの学年を、新しい名簿に合わせて再設定します。"
+                : "継続メンバーのPortfolioの学年は現在の設定を引き継ぎます。"}
           </p>
         </section>
+
         {preview.source.term && (
-          <section class="admin-section">
-            <h3>追加・復会・学年変更</h3>
-            <p>
-              新しい在籍者：{summary.added.length}人 · 復会・学年変更：
-              {summary.gradeChanges.length}人
-            </p>
-            <ul class="activity-list">
-              {summary.added.map((row) => (
-                <li>
-                  <strong>{displayName(row)}</strong>
-                  <span>
-                    追加 · {row.grade ? gradeLabels[row.grade] : "学年要確認"}
-                  </span>
-                </li>
-              ))}
-              {summary.gradeChanges.map((change) => (
-                <li>
-                  <strong>{change.name}</strong>
-                  <span>
-                    {change.returning ? "復会 · " : ""}
-                    {change.before
-                      ? gradeLabels[change.before]
-                      : "未設定"} →{" "}
-                    {change.after ? gradeLabels[change.after] : "要確認"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+          <section
+            class="admin-section admin-editor-target"
+            id="preview-changes"
+            aria-labelledby="preview-changes-heading"
+          >
+            <h3 id="preview-changes-heading">追加・復会・学年変更</h3>
+            {summary.added.length || summary.gradeChanges.length ? (
+              <ul class="activity-list roster-preview-list">
+                {summary.added.map((row) => (
+                  <li>
+                    <strong>{displayName(row)}</strong>
+                    <div class="roster-preview-impact">
+                      <span class="activity-badge">追加</span>
+                      <span>
+                        {row.grade ? gradeLabels[row.grade] : "学年要確認"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+                {summary.gradeChanges.map((change) => (
+                  <li>
+                    <strong>{change.name}</strong>
+                    <div class="roster-preview-impact">
+                      <span class="activity-badge">
+                        {change.returning ? "復会" : "学年変更"}
+                      </span>
+                      <span>
+                        {change.before ? gradeLabels[change.before] : "未設定"}{" "}
+                        → {change.after ? gradeLabels[change.after] : "要確認"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>追加・復会・学年変更の対象者はいません。</p>
+            )}
             {summary.linkCandidates.length > 0 && (
-              <>
+              <div class="roster-preview-candidates">
                 <h4>適用時に連携する候補</h4>
-                <ul class="activity-list">
+                <ul class="activity-list roster-preview-list">
                   {summary.linkCandidates.map((candidate) => (
                     <li>
-                      {candidate.name} → {candidate.rosterName}
+                      <strong>{candidate.name}</strong>
+                      <span>名簿の氏名：{candidate.rosterName}</span>
                     </li>
                   ))}
                 </ul>
-              </>
+              </div>
             )}
           </section>
         )}
-        <section class="admin-section">
-          <h3>退会扱いになるメンバー</h3>
-          <p>
-            Portfolioがあるのにアカウント未連携と表示される人は、適用前に名簿ページで連携してから確認し直してください。
-          </p>
+
+        <section
+          class="admin-section admin-editor-target"
+          id="preview-departures"
+          aria-labelledby="preview-departures-heading"
+        >
+          <h3 id="preview-departures-heading">退会扱いになるメンバー</h3>
           {summary.departures.length ? (
-            <ul class="activity-list">
-              {summary.departures.map((row) => (
-                <li>
-                  <strong>{displayName(row)}</strong>
-                  <small>
-                    {row.university || "大学未記入"} ·{" "}
-                    {row.departureReason === "declined"
-                      ? "継続しない"
-                      : "両回答に氏名がない"}
-                  </small>
-                  <span>
-                    {row.accounts.length
-                      ? row.accounts
-                          .map(
-                            (a) =>
-                              `${a.name}：${a.portfolioId ? "Portfolioの学年をOB/OGに変更" : "Portfolioなし"}`,
-                          )
-                          .join(" / ")
-                      : "アカウント未連携：班分けから除外（Portfolioは特定できないため更新対象外）"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <p>
+                対象者を作成中の班案と今後の班分けから除外します。連携済みのPortfolioがある場合は、学年をOB/OGに更新します。
+              </p>
+              <ul class="activity-list roster-preview-list">
+                {summary.departures.map((row) => (
+                  <li>
+                    <div>
+                      <strong>{displayName(row)}</strong>
+                      <small>{row.university || "大学未記入"}</small>
+                    </div>
+                    <div class="roster-preview-impact">
+                      <span class="activity-badge">
+                        {row.departureReason === "declined"
+                          ? "継続しない"
+                          : preview.source.term
+                            ? "両回答に氏名がない"
+                            : "新しい名簿に氏名がない"}
+                      </span>
+                      {row.accounts.length ? (
+                        <ul class="roster-preview-account-effects">
+                          {row.accounts.map((account) => (
+                            <li>
+                              {account.name}：
+                              {account.portfolioId
+                                ? "Portfolioの学年をOB/OGに変更"
+                                : "Portfolioなし"}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span>アカウント未連携（Portfolioの更新対象外）</span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {summary.departures.some((row) => !row.accounts.length) && (
+                <p class="roster-preview-note">
+                  Portfolioがある未連携の対象者は、
+                  <a href={`${rosterPath}#roster-accounts`}>名簿ページで連携</a>
+                  してから確認し直してください。
+                </p>
+              )}
+            </>
           ) : (
             <p>退会扱いになる人はいません。</p>
           )}
         </section>
-        {summary.unresolved.length > 0 && (
-          <section class="admin-section">
-            <h3>切り替え後に連携の確認が必要なメンバー</h3>
-            <p>
-              同姓同名などで対応を確定できません。名前は新しい名簿にあるため退会扱いにはせず、切り替え後に管理者が連携を確認してください。
-            </p>
-            <ul class="activity-list">
-              {summary.unresolved.map((row) => (
-                <li>
-                  {displayName(row)} · {row.university}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+
         {summary.reviewRecords.length > 0 && (
-          <section class="admin-section">
-            <h3>回答の確認が必要なメンバー</h3>
+          <section
+            class="admin-section admin-editor-target"
+            id="preview-answers"
+            aria-labelledby="preview-answers-heading"
+          >
+            <h3 id="preview-answers-heading">回答の確認が必要なメンバー</h3>
             <p>
-              本人や継続意思を確定できない旧会員は、現在の在籍状態を保持します。性別・学年などの不明な情報は推測しません。
+              本人や継続意思を確定できない旧会員は、現在の在籍状態を保持します。元の回答と照合してください。
             </p>
-            <ul class="activity-list">
+            <ul class="activity-list roster-preview-list">
               {summary.reviewRecords.map((row) => (
                 <li>
                   <strong>{displayName(row)}</strong>
@@ -165,45 +280,170 @@ if (!preview) Astro.response.status = 404;
             </ul>
           </section>
         )}
-        <section class="admin-section">
-          <h3>変更を適用</h3>
-          <p>
-            旧名簿と連携情報は保存します。過去に公開した班分けは履歴として残し、作成中の班案から退会対象を除外します。Portfolioの更新に失敗した場合は、名簿ページから再試行できます。
-          </p>
-          {stale ? (
-            <p role="alert">
-              名簿が更新されています。変更内容を取得し直してください。
+
+        {summary.unresolved.length > 0 && (
+          <section
+            class="admin-section admin-editor-target"
+            id="preview-links"
+            aria-labelledby="preview-links-heading"
+          >
+            <h3 id="preview-links-heading">
+              切り替え後に連携の確認が必要なメンバー
+            </h3>
+            <p>
+              同姓同名などで対応を確定できないため、現在の在籍状態を保持します。適用後に管理者が連携を確認してください。
             </p>
-          ) : (
-            <form
-              class="activity-form"
-              data-activity-action="roster.apply"
-              data-redirect="/Admin/grouping-roster"
-            >
-              <input type="hidden" name="previewId" value={preview.id} />
-              <label class="activity-check">
-                <input type="checkbox" name="confirm" required />
-                参照先と退会対象を確認しました
-              </label>
-              <button type="submit" class="member-submit">
-                名簿の参照先と退会処理を適用
-              </button>
-              <p data-status role="status" aria-live="polite" />
-            </form>
-          )}
-        </section>
+            <ul class="activity-list roster-preview-list">
+              {summary.unresolved.map((row) => (
+                <li>
+                  <strong>{displayName(row)}</strong>
+                  <span>{row.university || "大学未記入"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!stale && (
+          <section
+            class="admin-section admin-editor-target"
+            id="preview-apply"
+            aria-labelledby="preview-apply-heading"
+          >
+            <div class="roster-preview-confirm">
+              <h3 id="preview-apply-heading">変更を適用</h3>
+              <p>
+                旧名簿と連携情報、公開済みの班分けは履歴として残ります。Portfolioの更新に失敗した場合は、名簿ページから再試行できます。
+              </p>
+              <form
+                class="activity-form"
+                data-activity-action="roster.apply"
+                data-redirect={rosterPath}
+              >
+                <input type="hidden" name="previewId" value={preview.id} />
+                <label class="activity-check">
+                  <input type="checkbox" name="confirm" required />
+                  参照先と退会対象を確認しました
+                </label>
+                <div class="admin-item-actions roster-preview-actions">
+                  <button type="submit" class="admin-button">
+                    名簿の参照先と退会処理を適用
+                  </button>
+                  <a
+                    class="admin-button admin-button-outline"
+                    href={rosterPath}
+                  >
+                    変更せず名簿ページへ戻る
+                  </a>
+                </div>
+                <p data-status role="status" aria-live="polite" />
+              </form>
+            </div>
+          </section>
+        )}
       </>
-    ) : (
-      <p role="alert">
-        確認内容が見つからないか、有効期限が切れました。名簿ページから取得し直してください。
-      </p>
     )
   }
-  <a class="member-back" href="/Admin/grouping-roster"
-    >変更せず名簿ページへ戻る</a
-  >
+
+  {
+    (!preview || stale) && (
+      <a class="member-back" href={rosterPath}>
+        名簿ページへ戻る
+      </a>
+    )
+  }
 </AdminLayout>
 
 <script>
   import "../../../scripts/activities";
 </script>
+
+<style>
+  .roster-preview-alert {
+    border-left: 2px solid #a02121;
+    padding: 8px 12px;
+  }
+  .roster-preview-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+  }
+  .roster-preview-heading h3 {
+    margin: 0;
+  }
+  .roster-preview-sheet {
+    margin: 0;
+  }
+  .roster-preview-sheet > div {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 6px;
+  }
+  .roster-preview-sheet dt {
+    color: #555;
+  }
+  .roster-preview-sheet dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .roster-preview-source-links {
+    margin: 8px 0 16px;
+    padding-inline-start: 20px;
+  }
+  .roster-preview-source-links a,
+  .roster-preview-note a {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .roster-preview-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: baseline;
+    gap: 8px 24px;
+    overflow-wrap: anywhere;
+  }
+  .roster-preview-impact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 12px;
+  }
+  .roster-preview-account-effects {
+    flex-basis: 100%;
+    list-style: none;
+    padding: 0;
+  }
+  .roster-preview-candidates,
+  .roster-preview-note {
+    margin-top: 16px;
+  }
+  .roster-preview-confirm {
+    padding: 20px;
+    border: 1px solid #909090;
+    background: #fff;
+  }
+  .roster-preview-confirm .activity-form {
+    margin: 16px 0 0;
+    gap: 12px;
+  }
+  .roster-preview-confirm .activity-check {
+    min-height: 44px;
+    margin: 0;
+  }
+  @media (max-width: 768px) {
+    .roster-preview-list > li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .roster-preview-confirm {
+      padding: 16px;
+      border-color: var(--private-border, #ddd);
+      border-radius: 12px;
+    }
+    .roster-preview-actions > * {
+      width: 100%;
+    }
+  }
+</style>

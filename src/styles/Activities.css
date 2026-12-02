@@ -236,6 +236,22 @@
   cursor: pointer;
   padding-block: 10px;
 }
+.admin-roster-page .roster-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin-block: 20px;
+}
+.admin-roster-page .roster-summary > div {
+  min-width: 0;
+}
+.admin-roster-page .roster-summary dt {
+  color: #555;
+}
+.admin-roster-page .roster-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .activity-roster-row {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
