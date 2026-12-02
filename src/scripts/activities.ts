@@ -46,6 +46,8 @@ document
       .map(root => [root.dataset.bodyField!, initRichBodyEditor(root)] as const));
     const eventEditor = action === "event.save" ? setupEventEditor(form, richFields) : null;
     const rosterAccounts = action === "roster.link" ? setupRosterAccounts(form) : null;
+    const previewsRoster = action === "roster.preview" ||
+      (action === "roster.sync" && form.dataset.redirect?.includes("{previewId}"));
     let busy = false;
     const markDirty = (event: Event) => {
       if ((event.target as HTMLElement).matches(
@@ -163,8 +165,10 @@ document
       status.textContent =
         action === "groups.generate"
           ? "条件を確認し、班を生成しています…"
-          : "保存しています…";
-      operationNotice(status.textContent || "保存しています…",false,"activity-save");
+          : previewsRoster
+            ? "名簿を取得しています…"
+            : "保存しています…";
+      operationNotice(status.textContent,false,"activity-save");
       try {
         const result = await send(payload, form.dataset.endpoint);
         const destination = new URL(
@@ -174,12 +178,13 @@ document
             .replace("{runId}", result.runId || ""),
           location.href,
         );
-        destination.searchParams.set(action === "notification.edit" ? "edited" : "saved", "1");
+        if (!previewsRoster)
+          destination.searchParams.set(action === "notification.edit" ? "edited" : "saved", "1");
         destination.searchParams.delete("preview");
         if (action === "event.save" && form.dataset.released !== "true")
           destination.searchParams.set("preview", "1");
         form.dataset.dirty = "false";
-        flashNotice("保存しました。");
+        if (!previewsRoster) flashNotice("保存しました。");
         if (
           destination.pathname === location.pathname &&
           destination.search === location.search

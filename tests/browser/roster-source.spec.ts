@@ -120,6 +120,8 @@ test("administrator previews a roster change, confirms departures, preserves lin
     await page.getByLabel("参照するGoogleスプレッドシートのURL").fill(url);
     await submit(page, "roster.preview", "変更内容を確認");
     await expect(page).toHaveURL(/grouping-roster\/preview\?id=/);
+    expect(new URL(page.url()).searchParams.has("saved")).toBe(false);
+    await expect(page.getByText("保存しました。", { exact: true })).toHaveCount(0);
   }
   await getPreview(activityRosterUrl);
   await page.getByRole("checkbox").check();
@@ -246,6 +248,7 @@ test("administrator previews a roster change, confirms departures, preserves lin
   await getPreview(nextUrl);
   await page.getByRole("checkbox").check();
   await submit(page, "roster.apply", "名簿の参照先と退会処理を適用");
+  await expect(page).toHaveURL(/\/Admin\/grouping-roster\?saved=1$/);
   await expect(
     page.getByRole("link", { name: "2027年度テスト名簿", exact: true }),
   ).toHaveAttribute("href", nextUrl);

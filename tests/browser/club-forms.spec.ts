@@ -685,5 +685,11 @@ test("two-source roster preview shows explicit declines and grade changes, appli
   await expect(
     page.getByRole("link", { name: "入会フォームの回答", exact: true }),
   ).toHaveAttribute("href", admission);
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    page.getByRole("button", { name: "Google名簿から更新", exact: true }).click(),
+  ]);
+  await expect(page).toHaveURL(/grouping-roster\/preview\?id=[^&]+$/);
+  await expect(page.getByText("保存しました。", { exact: true })).toHaveCount(0);
   await restoreFixtureRoster(page.request);
 });
