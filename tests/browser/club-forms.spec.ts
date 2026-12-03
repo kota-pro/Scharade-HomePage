@@ -530,9 +530,16 @@ test("executives generate all four draft types, inspect actual links, and contro
       await expect(
         card.getByRole("link", { name: link, exact: true }),
       ).toHaveAttribute("href", /^https:\/\/(?:docs|drive)\.google\.com\//);
-    expect(
-      await card.getByRole("link", { name: "統合名簿", exact: true }).count(),
-    ).toBe(kind.startsWith("welcome_") ? 0 : 1);
+    const rosterLink = card.getByRole("link", {
+      name: "統合名簿の確認・保存",
+      exact: true,
+    });
+    if (kind.startsWith("welcome_")) await expect(rosterLink).toHaveCount(0);
+    else
+      await expect(rosterLink).toHaveAttribute(
+        "href",
+        "/Admin/grouping-roster#roster-google-save",
+      );
     if (!firstId) {
       firstId = id;
       firstUrl = (await card
@@ -637,7 +644,9 @@ test("two-source roster preview shows explicit declines and grade changes, appli
       .getByRole("button", { name: "対応を確認して連携を保存", exact: true })
       .click(),
   ]);
-  await page.getByText("春秋の入会・継続名簿の参照先を設定", { exact: true }).click();
+  await page
+    .getByText("春秋の入会・継続名簿の参照先を設定", { exact: true })
+    .click();
   const form = page
     .locator('form[data-activity-action="roster.preview"]')
     .filter({ has: page.locator('[name="mode"][value="term"]') });
@@ -685,11 +694,27 @@ test("two-source roster preview shows explicit declines and grade changes, appli
   await expect(
     page.getByRole("link", { name: "入会フォームの回答", exact: true }),
   ).toHaveAttribute("href", admission);
+  await expect(
+    page.getByRole("link", { name: "継続フォームの回答", exact: true }),
+  ).toHaveAttribute("href", continuation);
+  await expect(
+    page.getByRole("link", {
+      name: "確定した統合名簿をGoogleで開く",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", /#gid=\d+$/);
+  await expect(page.locator("#roster-google-save")).toContainText(
+    "Googleに保存済み",
+  );
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
-    page.getByRole("button", { name: "Google名簿から更新", exact: true }).click(),
+    page
+      .getByRole("button", { name: "Google名簿から更新", exact: true })
+      .click(),
   ]);
   await expect(page).toHaveURL(/grouping-roster\/preview\?id=[^&]+$/);
-  await expect(page.getByText("保存しました。", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("保存しました。", { exact: true })).toHaveCount(
+    0,
+  );
   await restoreFixtureRoster(page.request);
 });

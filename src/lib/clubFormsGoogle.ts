@@ -26,7 +26,7 @@ export function clubFormsConfigured() {
   }
 }
 export async function postClubForms(
-  value: object,
+  value: { action: string; [key: string]: unknown },
   timeout = 25000,
 ): Promise<Record<string, any>> {
   if (!clubFormsConfigured())
@@ -74,6 +74,16 @@ export async function postClubForms(
     data.owner !== clubFormsOwner ||
     data.rootFolderId !== clubFormsRootId
   ) {
+    if (
+      value.action === "roster.export.confirmed" &&
+      data?.code === "INVALID" &&
+      data.owner === clubFormsOwner &&
+      data.rootFolderId === clubFormsRootId
+    ) {
+      throw new Error(
+        "統合名簿をGoogleに保存するには、Google Apps Scriptの更新が必要です。",
+      );
+    }
     const messages: Record<string, string> = {
       INVALID_SOURCE:
         "フォームまたは回答シートのURLと閲覧権限を確認してください。",

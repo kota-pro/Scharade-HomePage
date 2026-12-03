@@ -18,6 +18,7 @@ import { audit } from "./audit.ts";
 import { queueRosterPortfolioGrades } from "./portfolioRosterGrade.ts";
 import { resolveTermSource, rosterSourceIdentity } from "./termRoster.ts";
 import { unavailableClubFormSource } from "./clubFormDeletion.ts";
+import { latestRosterExports, publishedRosterUrl } from "./rosterExports.ts";
 
 type Preview = {
   id: string;
@@ -117,6 +118,23 @@ export async function rosterChangeAction(
       withStoreLock("member-activities", () => {
         administrator(actorId);
         const data = readActivities();
+        if (typeof p.exportId === "string") {
+          const job = latestRosterExports(data.rosterExports ?? []).find(
+            (item) => item.id === p.exportId,
+          );
+          if (!job || job.status === "processing" || publishedRosterUrl(job))
+            throw new ActivityError(
+              "保存状況が変わりました。画面を再読み込みしてください。",
+              409,
+            );
+          job.status = "pending";
+          job.attempts = 0;
+          job.nextAttemptAt = 0;
+          delete job.error;
+          delete job.spreadsheetUrl;
+          writeData("member-activities.json", data);
+          return { ok: true };
+        }
         for (const job of data.rosterPortfolioUpdates || [])
           if (job.status === "error") {
             job.status = "pending";

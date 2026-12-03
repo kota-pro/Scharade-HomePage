@@ -7,6 +7,48 @@ import {
   postClubForms,
 } from "./clubFormsGoogle.ts";
 import { writeData, withStoreLock } from "./store.ts";
+import type { RosterExport, TermRosterSource } from "./clubFormsTypes.ts";
+
+export function latestRosterExports(exports: RosterExport[]) {
+  const seen = new Set<string>();
+  return exports
+    .filter((job) => job.status !== "cancelled")
+    .reverse()
+    .filter((job) => {
+      const period = `${job.term.year}-${job.term.season}`;
+      if (seen.has(period)) return false;
+      seen.add(period);
+      return true;
+    });
+}
+
+export function sameRosterExportSource(
+  a: TermRosterSource,
+  b: TermRosterSource,
+) {
+  return (
+    a.year === b.year &&
+    a.season === b.season &&
+    (["admission", "continuation"] as const).every(
+      (kind) =>
+        a[kind].spreadsheetId === b[kind].spreadsheetId &&
+        a[kind].sheetId === b[kind].sheetId,
+    )
+  );
+}
+
+export function publishedRosterUrl(job: RosterExport) {
+  const url = job.spreadsheetUrl;
+  if (job.status !== "done" || !url || !googleUrl(url, "sheet")) return;
+  const target = new URL(url);
+  if (!/^#gid=\d+$/.test(target.hash)) return;
+  const id = target.pathname.split("/")[3];
+  if (
+    id !== job.term.admission.spreadsheetId &&
+    id !== job.term.continuation.spreadsheetId
+  )
+    return url;
+}
 
 export async function drainRosterExports(limit = 2, shouldStop = () => false) {
   let attempted = 0,
@@ -43,9 +85,11 @@ export async function drainRosterExports(limit = 2, shouldStop = () => false) {
         row.lineName ?? "",
         row.active
           ? "在籍"
-          : row.departureReason === "declined"
-            ? "継続しない"
-            : "退会",
+          : row.identityUncertain || row.membershipUncertain
+            ? "要確認"
+            : row.departureReason === "declined"
+              ? "継続しない"
+              : "退会",
         row.needsReview?.join(" / ") ?? "",
         row.provenance
           ?.map(
@@ -56,7 +100,7 @@ export async function drainRosterExports(limit = 2, shouldStop = () => false) {
         row.withdrawnAt ?? "",
       ];
       const result = await postClubForms({
-        action: "roster.export",
+        action: "roster.export.confirmed",
         id: job.id,
         term: job.term,
         revision: job.revision,
@@ -69,9 +113,16 @@ export async function drainRosterExports(limit = 2, shouldStop = () => false) {
         retired: job.retiredRecords.map(map),
         review: job.records.filter((row) => row.needsReview?.length).map(map),
       });
-      if (!googleUrl(result.spreadsheetUrl, "sheet"))
-        throw new Error("統合名簿の保存先を確認できませんでした。");
-      spreadsheetUrl = result.spreadsheetUrl;
+      const published = publishedRosterUrl({
+        ...job,
+        status: "done",
+        spreadsheetUrl: result.spreadsheetUrl,
+      });
+      if (!published)
+        throw new Error(
+          "統合名簿の「在籍者」タブを確認できませんでした。Google連携の設定を確認してください。",
+        );
+      spreadsheetUrl = published;
     } catch (failure) {
       error =
         failure instanceof Error
@@ -95,8 +146,11 @@ export async function drainRosterExports(limit = 2, shouldStop = () => false) {
         delete current.error;
         completed++;
         if (
-          data.roster?.term?.year === job.term.year &&
-          data.roster.term.season === job.term.season
+          data.roster?.term &&
+          sameRosterExportSource(data.roster.term, job.term) &&
+          latestRosterExports(data.rosterExports ?? []).some(
+            (latest) => latest.id === job.id,
+          )
         )
           data.roster.mergedSpreadsheetUrl = spreadsheetUrl;
       } else {

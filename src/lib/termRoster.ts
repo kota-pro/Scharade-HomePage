@@ -156,6 +156,7 @@ export type TermResponse = {
   kanaHash?: string;
   submittedAt: string;
   active: boolean | null;
+  continuationIssue?: "blank" | "invalid";
   kind: "admission" | "continuation";
 };
 function checkedResponses(
@@ -211,6 +212,11 @@ function checkedResponses(
         identityHash: row.identityHash || undefined,
         kanaHash: row.kanaHash || undefined,
         active: kind === "admission" ? true : row.active,
+        continuationIssue:
+          row.continuationIssue === "blank" ||
+          row.continuationIssue === "invalid"
+            ? row.continuationIssue
+            : undefined,
         kind,
       };
     });
@@ -279,38 +285,19 @@ export function mergeTermResponses(
           (!!strong && group.some((row) => !row[strong]));
         if (identityUncertain)
           review.push("同姓同名の人物との対応を確認してください。");
-        const latest = (kind: TermResponse["kind"]) => {
-          const candidates = group
-            .filter((row) => row.kind === kind)
-            .sort(
-              (a, b) =>
-                Date.parse(b.submittedAt) - Date.parse(a.submittedAt) ||
-                a.key.localeCompare(b.key),
-            );
-          if (
-            candidates[0] &&
-            candidates.some(
-              (row) =>
-                row.submittedAt === candidates[0].submittedAt &&
-                JSON.stringify([row.active, row.grade, row.gender]) !==
-                  JSON.stringify([
-                    candidates[0].active,
-                    candidates[0].grade,
-                    candidates[0].gender,
-                  ]),
-            )
-          )
-            review.push("同時刻の回答が競合しています。");
-          return candidates[0];
-        };
+        const latest = (kind: TermResponse["kind"]) =>
+          group.reduce<TermResponse | undefined>((current, row) => {
+            if (row.kind !== kind) return current;
+            // The gateway returns sheet order. When timestamps tie, the later row wins.
+            return !current ||
+              Date.parse(row.submittedAt) >= Date.parse(current.submittedAt)
+              ? row
+              : current;
+          }, undefined);
         const admission = latest("admission"),
           continuation = latest("continuation"),
           selected = continuation ?? admission!;
-        let university =
-          selected.university ||
-          admission?.university ||
-          group.find((row) => row.university)?.university ||
-          "";
+        let university = selected.university || admission?.university || "";
         const oldCandidates = [
           ...new Map(
             [
@@ -341,13 +328,39 @@ export function mergeTermResponses(
         const gender = answerGender ?? old?.gender ?? null;
         const answerGrade = rosterGrade(selected.grade);
         const grade = answerGrade ?? old?.grade ?? null;
-        if (!gender || (genderText && !answerGender))
-          review.push("性別が未取得・未対応です。");
-        if (!answerGrade) review.push("学年が未取得・未対応です。");
-        const membershipUncertain =
-          continuation?.active === null ||
-          review.includes("同時刻の回答が競合しています。");
-        if (membershipUncertain) review.push("継続の回答を確認してください。");
+        if (!genderText && !gender) review.push("性別の回答がありません");
+        if (genderText && !answerGender)
+          review.push("性別の回答が名簿の選択肢と一致しません");
+        if (!selected.grade) review.push("学年の回答がありません");
+        else if (!answerGrade)
+          review.push("学年の回答が名簿の選択肢と一致しません");
+        const previouslyAdmittedHere =
+          old?.provenance?.length === 1 &&
+          old.provenance.some(
+            (source) =>
+              source.kind === "admission" &&
+              source.spreadsheetId === term.admission.spreadsheetId &&
+              source.sheetId === term.admission.sheetId,
+          );
+        if (
+          old?.active &&
+          (!previouslyAdmittedHere ||
+            old.needsReview?.some((reason) =>
+              reason.startsWith("継続届未提出"),
+            )) &&
+          !continuation &&
+          !identityUncertain
+        )
+          review.push("継続届未提出（入会フォームの回答あり）");
+        const membershipUncertain = continuation?.active === null;
+        if (membershipUncertain)
+          review.push(
+            continuation.continuationIssue === "blank"
+              ? "継続するかどうかの回答が空欄です"
+              : continuation.continuationIssue === "invalid"
+                ? "継続するかどうかの回答が選択肢と一致しません"
+                : "継続するかどうかの回答を確認してください",
+          );
         const identityHash = selected.identityHash ?? admission?.identityHash;
         result.push({
           key: digest([

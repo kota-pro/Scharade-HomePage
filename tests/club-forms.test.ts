@@ -93,6 +93,27 @@ const ready = async () => {
 test("confirmed deletion trashes only managed files, survives a lost reply, hides its card and rejects later edits", async () => {
   const { form } = await ready();
   const remote = form.remote!;
+  const merged = h.send({
+    action: "roster.export",
+    id: crypto.randomUUID(),
+    term: {
+      year: form.year,
+      season: form.season,
+      admission: {
+        spreadsheetId: remote.spreadsheetId,
+        sheetId: remote.sheetId,
+      },
+      continuation: {
+        spreadsheetId: "continuation_fixture_2027_12345",
+        sheetId: 22,
+      },
+    },
+    revision: 1,
+    active: [],
+    retired: [],
+    review: [],
+  });
+  assert.equal(merged.ok, true);
   const request = {
     action: "delete",
     id: form.id,
@@ -124,8 +145,7 @@ test("confirmed deletion trashes only managed files, survives a lost reply, hide
   assert.equal(h.files.get(remote.spreadsheetId).trashed, true);
   assert.equal(h.forms.get(remote.formId).accepting, false);
   assert.equal(
-    h.files.get(new URL(remote.mergedSpreadsheetUrl!).pathname.split("/")[3])
-      .trashed,
+    h.files.get(new URL(merged.spreadsheetUrl).pathname.split("/")[3]).trashed,
     undefined,
   );
   assert.equal(readClubForms().forms[0].deletedAt, undefined);
@@ -545,7 +565,7 @@ test("a lost Google response retries the same operation without a second form or
     completed: 1,
   });
   assert.equal(h.counts().forms, 1);
-  assert.equal(h.counts().sheets, 2);
+  assert.equal(h.counts().sheets, 1);
 });
 
 test("early close and deadline editing do not reopen a form; explicit reopening requires a future deadline and keeps its links", async () => {

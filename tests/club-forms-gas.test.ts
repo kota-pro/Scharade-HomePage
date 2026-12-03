@@ -169,6 +169,27 @@ test("a partial trash failure retries safely, preserves shared files, and preven
   const h = clubGasHarness(),
     request = create();
   const remote = h.send(request).form;
+  const merged = h.send({
+    action: "roster.export",
+    id: crypto.randomUUID(),
+    term: {
+      year: request.input.year,
+      season: request.input.season,
+      admission: {
+        spreadsheetId: remote.spreadsheetId,
+        sheetId: remote.sheetId,
+      },
+      continuation: {
+        spreadsheetId: "continuation_fixture_2027_12345",
+        sheetId: 22,
+      },
+    },
+    revision: 1,
+    active: [],
+    retired: [],
+    review: [],
+  });
+  assert.equal(merged.ok, true);
   const deletion = {
     action: "form.delete",
     id: request.id,
@@ -196,7 +217,7 @@ test("a partial trash failure retries safely, preserves shared files, and preven
       )
       .every((f) => !f.trashed),
   );
-  const termId = new URL(remote.mergedSpreadsheetUrl).pathname.split("/")[3];
+  const termId = new URL(merged.spreadsheetUrl).pathname.split("/")[3];
   assert.notEqual(h.files.get(termId).trashed, true);
 });
 
@@ -322,10 +343,7 @@ test("all templates retain uploads and questions, create independent answer shee
       folder.name,
       kind.startsWith("welcome") ? "2027 新歓" : "2027 入会・継続フォーム",
     );
-    assert.equal(
-      Boolean(result.form.mergedSpreadsheetUrl),
-      !kind.startsWith("welcome"),
-    );
+    assert.equal(result.form.mergedSpreadsheetUrl, undefined);
     const before = h.counts();
     assert.equal(h.send(request).form.formId, form.id);
     assert.deepEqual(h.counts(), before);
@@ -354,7 +372,7 @@ test("lost copy and spreadsheet responses are reconciled using file metadata wit
   const result = h.send(request);
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(h.counts().forms, 1);
-  assert.equal(h.counts().sheets, 2);
+  assert.equal(h.counts().sheets, 1);
   assert.equal(h.send(request).form.formId, result.form.formId);
 });
 
@@ -531,7 +549,15 @@ test("roster reads omit upload/payment data, tolerate missing gender and admissi
 
 test("confirmed exports preserve unrelated tabs, escape formulas, and reject stale conflicting snapshots", () => {
   const h = clubGasHarness(),
-    term = { year: 2027, season: "autumn" },
+    term = {
+      year: 2027,
+      season: "autumn",
+      admission: { spreadsheetId: "admission_fixture_2027_12345", sheetId: 11 },
+      continuation: {
+        spreadsheetId: "continuation_fixture_2027_12345",
+        sheetId: 22,
+      },
+    },
     id = crypto.randomUUID();
   const row = [
     "a".repeat(64),
@@ -554,9 +580,21 @@ test("confirmed exports preserve unrelated tabs, escape formulas, and reject sta
     retired: [],
     review: [],
   };
+  const oldBook = h.addSource(
+    "old_spreadsheet_fixture_2027",
+    1,
+    ["動作確認"],
+    [],
+  );
+  h.props.CLUB_TERM_2027_autumn = JSON.stringify({
+    spreadsheetId: "old_spreadsheet_fixture_2027",
+  });
   const result = h.send(request);
   assert.equal(result.ok, true, JSON.stringify(result));
-  const book = [...h.books.values()][0];
+  const url = new URL(result.spreadsheetUrl);
+  const book = h.books.get(url.pathname.split("/")[3]);
+  assert.equal(url.hash, `#gid=${book.getSheetByName("在籍者").getSheetId()}`);
+  assert.deepEqual(oldBook.rows, [["動作確認"]]);
   assert.equal(book.timeZone, "Asia/Tokyo");
   assert.equal(book.locale, "ja_JP");
   assert.equal(book.getSheetByName("在籍者").rows[1][1], "'=PRIVATE()");
@@ -566,4 +604,10 @@ test("confirmed exports preserve unrelated tabs, escape formulas, and reject sta
   assert.equal(h.send(request).ok, true);
   assert.notEqual(book.getSheetByName("在籍者").rows[1]?.[1], "'=PRIVATE()");
   assert.equal(h.send({ ...request, revision: 2 }).code, "CONFLICT");
+  const changedSource = h.send({
+    ...request,
+    term: { ...term, continuation: { ...term.continuation, sheetId: 23 } },
+  });
+  assert.equal(changedSource.ok, true);
+  assert.notEqual(new URL(changedSource.spreadsheetUrl).pathname, url.pathname);
 });

@@ -41,6 +41,19 @@
   color: #555;
   letter-spacing: 0.04em;
 }
+.roster-sheet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  min-height: 44px;
+  padding: .25rem .75rem;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+}
+.roster-review-reasons {
+  margin: .35rem 0 0;
+  padding-inline-start: 1.3em;
+}
 .activity-form {
   display: grid;
   gap: 20px;

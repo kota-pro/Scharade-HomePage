@@ -9,6 +9,11 @@ import {
   welcomeFeeOnDayMessage,
 } from "../../lib/clubFormsTypes";
 import { activityDate, localDateTime } from "../../lib/activityTypes";
+import { readActivities } from "../../lib/activities";
+import {
+  latestRosterExports,
+  publishedRosterUrl,
+} from "../../lib/rosterExports";
 import "../../styles/ClubForms.css";
 if (!isExecutive(Astro.locals.user))
   return new Response("幹部以上の権限が必要です。", { status: 403 });
@@ -28,16 +33,30 @@ const forms =
       (!season || form.season === season) &&
       (!kind || form.kind === kind),
   ) ?? [];
-const cards = forms.map((form) => ({
-  form,
-  busy: form.delivery !== "done",
-  expired: form.state === "open" && Date.parse(form.deadline) <= Date.now(),
-  state:
-    form.state === "open" && Date.parse(form.deadline) <= Date.now()
-      ? "closed"
-      : form.state,
-  job: data!.operations.find((job) => job.formId === form.id),
-}));
+const exports = latestRosterExports(readActivities().rosterExports ?? []);
+const cards = forms.map((form) => {
+  const kind = form.kind;
+  const rosterExport =
+    kind === "admission" || kind === "continuation"
+      ? exports.find(
+          (job) =>
+            job.term.year === form.year &&
+            job.term.season === form.season &&
+            job.term[kind].spreadsheetId === form.remote?.spreadsheetId &&
+            job.term[kind].sheetId === form.remote?.sheetId,
+        )
+      : undefined;
+  const expired =
+    form.state === "open" && Date.parse(form.deadline) <= Date.now();
+  return {
+    form,
+    rosterUrl: rosterExport && publishedRosterUrl(rosterExport),
+    busy: form.delivery !== "done",
+    expired,
+    state: expired ? "closed" : form.state,
+    job: data!.operations.find((job) => job.formId === form.id),
+  };
+});
 const fingerprint = data
   ? JSON.stringify(
       data.forms.map((form) => [
@@ -158,7 +177,7 @@ const fingerprint = data
           </form>
           {forms.length ? (
             <ul class="club-form-list">
-              {cards.map(({ form, busy, expired, state, job }) => (
+              {cards.map(({ form, busy, expired, state, job, rosterUrl }) => (
                 <li
                   data-club-card
                   data-club-id={form.id}
@@ -231,15 +250,22 @@ const fingerprint = data
                       >
                         回答シート
                       </a>
-                      {form.remote.mergedSpreadsheetUrl && (
+                      {form.kind === "admission" ||
+                      form.kind === "continuation" ? (
                         <a
-                          href={form.remote.mergedSpreadsheetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          href={
+                            rosterUrl ??
+                            "/Admin/grouping-roster#roster-google-save"
+                          }
+                          target={rosterUrl ? "_blank" : undefined}
+                          rel={rosterUrl ? "noopener noreferrer" : undefined}
                         >
-                          統合名簿
+                          <span aria-hidden="true">▶︎ </span>
+                          {rosterUrl
+                            ? "確定した統合名簿をGoogleで開く"
+                            : "統合名簿の確認・保存"}
                         </a>
-                      )}
+                      ) : null}
                       <a
                         href={form.remote.folderUrl}
                         target="_blank"

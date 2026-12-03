@@ -18,6 +18,12 @@ import {
   rosterSuggestions,
 } from "../../../lib/activityRoster";
 import { rosterSourceLinks } from "../../../lib/termRoster";
+import { clubFormsConfigured } from "../../../lib/clubFormsGoogle";
+import {
+  latestRosterExports,
+  publishedRosterUrl,
+  sameRosterExportSource,
+} from "../../../lib/rosterExports";
 import { readClubForms } from "../../../lib/clubForms";
 import { clubSeasonLabels } from "../../../lib/clubFormsTypes";
 if (!isExecutive(Astro.locals.user))
@@ -62,7 +68,32 @@ const hasUpdateHistory = Boolean(
   roster?.retiredRecords?.length || data.rosterPortfolioUpdates?.length,
 );
 const jobs = data.rosterPortfolioUpdates || [];
-const exports = data.rosterExports ?? [];
+const exports = latestRosterExports(data.rosterExports ?? []);
+const term = roster?.term;
+const currentExport =
+  term && exports.find((job) => sameRosterExportSource(term, job.term));
+const currentUrl = currentExport && publishedRosterUrl(currentExport);
+const history = exports
+  .filter((job) => job.id !== currentExport?.id)
+  .slice(0, 10);
+const configured = clubFormsConfigured();
+const saveStatus = (job: (typeof exports)[number]) =>
+  publishedRosterUrl(job)
+    ? "Googleに保存済み"
+    : job.status === "done"
+      ? "保存先の更新が必要です"
+      : job.status === "processing"
+        ? "Googleに保存中です"
+        : job.status === "error"
+          ? "Googleへの保存に失敗しました"
+          : job.error
+            ? "Googleへの保存に失敗しました。自動で再試行します"
+            : "Googleへの保存待ちです";
+const canRetry = (job: (typeof exports)[number]) =>
+  configured &&
+  (job.status === "error" || job.status === "done" || !!job.error) &&
+  job.status !== "processing" &&
+  !publishedRosterUrl(job);
 const generated = readClubForms().forms.filter(
   (form) =>
     form.delivery === "done" &&
@@ -257,7 +288,13 @@ const linkedCount = accounts.filter(
       {
         rosterSourceLinks(roster ?? activityRosterSource).map((source) => (
           <li>
-            <a href={source.url} target="_blank" rel="noopener noreferrer">
+            <a
+              class="roster-sheet-link"
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span aria-hidden="true">▶︎ </span>
               {roster?.term
                 ? source.label
                 : roster?.title || activityRosterSource.title}
@@ -284,61 +321,101 @@ const linkedCount = accounts.filter(
       <button class="admin-button" type="submit"> Google名簿から更新 </button>
       <p data-status role="status" aria-live="polite"></p>
     </form>
-    {
-      roster?.mergedSpreadsheetUrl && (
-        <p>
-          <a
-            href={roster.mergedSpreadsheetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            確定した統合名簿をGoogleで開く
-          </a>
-        </p>
-      )
-    }
-    {
-      exports.length > 0 && (
-        <details>
-          <summary>統合名簿のGoogle保存状況</summary>
-          <ul class="activity-list">
-            {exports
-              .filter((job) => job.status !== "cancelled")
-              .slice(-10)
-              .reverse()
-              .map((job) => (
-                <li>
-                  <strong>
-                    {job.term.year}年 {clubSeasonLabels[job.term.season]}
-                  </strong>
-                  <span>
-                    {job.status === "done"
-                      ? "保存済み"
-                      : job.status === "error"
-                        ? `再試行が必要です：${job.error}`
-                        : `Googleへの反映待ち${job.error ? `：${job.error}` : ""}`}
-                  </span>
-                  {job.spreadsheetUrl && (
-                    <a
-                      href={job.spreadsheetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      統合名簿
-                    </a>
-                  )}
-                </li>
-              ))}
-          </ul>
-          {exports.some((job) => job.status === "error") && (
-            <form class="activity-form" data-activity-action="roster.retry">
-              <button type="submit">統合名簿の保存を再試行</button>
-              <p data-status role="status" aria-live="polite" />
-            </form>
-          )}
-        </details>
-      )
-    }
+    <section id="roster-google-save" class="roster-source-options">
+      <h4>統合名簿のGoogle保存状況</h4>
+      <p>
+        名簿の変更を適用すると、在籍者・退会者・要確認の一覧をGoogleに保存します。
+      </p>
+      {
+        currentExport ? (
+          <>
+            <p>
+              <strong>
+                {currentExport.term.year}年{" "}
+                {clubSeasonLabels[currentExport.term.season]}
+              </strong>
+              {" · "}
+              {saveStatus(currentExport)}
+            </p>
+            {currentUrl && (
+              <a
+                class="roster-sheet-link"
+                href={currentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span aria-hidden="true">▶︎ </span>
+                確定した統合名簿をGoogleで開く
+              </a>
+            )}
+            {currentExport.error && <p>{currentExport.error}</p>}
+            {currentExport.status === "done" && !currentUrl && (
+              <p>
+                「Googleへの保存を再試行」で、確定した名簿を開けるようにします。
+              </p>
+            )}
+            {!currentUrl && !configured && (
+              <p>管理者によるGoogle連携の設定が必要です。</p>
+            )}
+            {canRetry(currentExport) && (
+              <form class="activity-form" data-activity-action="roster.retry">
+                <input type="hidden" name="exportId" value={currentExport.id} />
+                <button type="submit">Googleへの保存を再試行</button>
+                <p data-status role="status" aria-live="polite" />
+              </form>
+            )}
+          </>
+        ) : (
+          <p>
+            {term
+              ? "この期間の保存記録がありません。回答を確認して名簿を適用してください。"
+              : "入会・継続の回答を確認して名簿を適用すると、ここに保存状況が表示されます。"}
+          </p>
+        )
+      }
+      {
+        history.length > 0 && (
+          <details>
+            <summary>以前の統合名簿の保存状況</summary>
+            <ul class="activity-list">
+              {history.map((job) => {
+                const url = publishedRosterUrl(job);
+                return (
+                  <li>
+                    <strong>
+                      {job.term.year}年 {clubSeasonLabels[job.term.season]}
+                    </strong>
+                    <span>{saveStatus(job)}</span>
+                    {job.error && <small>{job.error}</small>}
+                    {url && (
+                      <a
+                        class="roster-sheet-link"
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span aria-hidden="true">▶︎ </span>
+                        この期間の統合名簿をGoogleで開く
+                      </a>
+                    )}
+                    {canRetry(job) && (
+                      <form
+                        class="activity-form"
+                        data-activity-action="roster.retry"
+                      >
+                        <input type="hidden" name="exportId" value={job.id} />
+                        <button type="submit">Googleへの保存を再試行</button>
+                        <p data-status role="status" aria-live="polite" />
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )
+      }
+    </section>
     <details class="roster-source-options">
       <summary>旧形式の名簿の参照先を変更・退会対象を確認</summary>
       <p>
@@ -465,7 +542,7 @@ const linkedCount = accounts.filter(
           }
         </datalist>
         <small>
-          回答シートの場合はgid付きのURLを指定してください。継続フォームの最新回答を優先し、「いいえ」は退会対象になります。
+          回答シートのURLにはgidが必要です。各フォームで同じ人が複数回回答した場合は最新の回答を使います。両方に回答があれば継続フォームを優先します。
         </small>
         <button type="submit" class="admin-button">
           入会・継続の変更内容を確認
@@ -582,6 +659,7 @@ const linkedCount = accounts.filter(
   }
   #roster-accounts,
   #roster-source,
+  #roster-google-save,
   #roster-updates {
     scroll-margin-top: calc(max(8.3vw, 60px) + 20px);
   }

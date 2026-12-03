@@ -324,7 +324,7 @@ test("preview is read-only, continuation has priority, explicit no and missing n
   assert.deepEqual(await drainRosterExports(), { attempted: 1, completed: 1 });
   assert.match(
     readActivities().roster!.mergedSpreadsheetUrl!,
-    /docs.google.com/,
+    /docs\.google\.com.*#gid=\d+$/,
   );
   const sheets = [...h.books.values()].find((book) =>
     book.getSheetByName("在籍者"),
@@ -451,6 +451,25 @@ test("latest answers resolve within each form while namesakes, missing genders a
   assert.equal(merged.length, 1);
   assert.equal(merged[0].active, true);
   assert.equal(merged[0].grade, "3");
+  const latestAdmission = mergeTermResponses(
+    [
+      row("admission", {
+        grade: "3年生",
+        submittedAt: "2027-03-02T00:00:00Z",
+        lineName: "以前のLINE名",
+      }),
+      row("admission", {
+        grade: "4年生",
+        submittedAt: "2027-03-02T00:00:00.000Z",
+        lineName: "最新のLINE名",
+      }),
+      row("admission", { grade: "1年生" }),
+    ],
+    term,
+  );
+  assert.equal(latestAdmission.length, 1);
+  assert.equal(latestAdmission[0].grade, "4");
+  assert.equal(latestAdmission[0].lineName, "最新のLINE名");
   const namesakes = mergeTermResponses(
     [
       row("admission", { identityHash: hash("one") }),
@@ -469,6 +488,71 @@ test("latest answers resolve within each form while namesakes, missing genders a
   assert.equal(unknown[0].membershipUncertain, true);
   assert.equal(unknown[0].gender, null);
   assert.equal(unknown[0].active, false);
+});
+
+test("review identifies missing continuation, blank answers and invalid answers per member", async () => {
+  admissionSheet.rows.push(answer(names.missing, "2年生", "はい", "女性"));
+  continuationSheet.rows[1] = answer(names.one, "", "");
+  continuationSheet.rows[3] = answer(names.same, "確認中", "確認中");
+  const p = await preview();
+  const reviews = rosterPreviewSummary(
+    readRosterPreview("executive", p.previewId as string)!,
+  ).reviewRecords;
+  const reasons = (name: string) =>
+    reviews.find((row) => row.name === name)?.needsReview;
+  assert.deepEqual(reasons(names.missing), [
+    "継続届未提出（入会フォームの回答あり）",
+  ]);
+  assert.deepEqual(reasons(names.one), [
+    "学年の回答がありません",
+    "継続するかどうかの回答が空欄です",
+  ]);
+  assert.deepEqual(reasons(names.same), [
+    "学年の回答が名簿の選択肢と一致しません",
+    "継続するかどうかの回答が選択肢と一致しません",
+  ]);
+  assert.equal(reasons(names.fresh), undefined);
+});
+
+test("an older gateway cannot write an export into its previous test book", async () => {
+  await apply((await preview()).previewId as string);
+  let action = "";
+  globalThis.fetch = async (_input, options) => {
+    const envelope = JSON.parse(String(options?.body));
+    action = JSON.parse(envelope.payload).action;
+    return Response.json({
+      ok: false,
+      code: "INVALID",
+      owner: "contact@scharade.jp",
+      rootFolderId: "1iJ_g3gkRoGoIb1AigDBvoPOuRivX6pWl",
+    });
+  };
+  assert.deepEqual(await drainRosterExports(), { attempted: 1, completed: 0 });
+  assert.equal(action, "roster.export.confirmed");
+  const job = readActivities().rosterExports![0];
+  assert.equal(job.status, "pending");
+  assert.match(job.error!, /Google Apps Scriptの更新が必要/);
+  assert.equal(job.spreadsheetUrl, undefined);
+});
+
+test("an old successful export can be retried to publish its snapshot to the confirmed tab", async () => {
+  await apply((await preview()).previewId as string);
+  const data = readActivities();
+  const job = data.rosterExports![0];
+  job.status = "done";
+  job.spreadsheetUrl =
+    "https://docs.google.com/spreadsheets/d/old_test_book_fixture_2027/edit";
+  writeData("member-activities.json", data);
+  await activityAction("executive", {
+    action: "roster.retry",
+    exportId: job.id,
+  });
+  assert.deepEqual(await drainRosterExports(), { attempted: 1, completed: 1 });
+  const saved = readActivities().rosterExports![0];
+  assert.equal(saved.status, "done");
+  assert.match(saved.spreadsheetUrl!, /#gid=\d+$/);
+  assert.notEqual(saved.spreadsheetUrl, job.spreadsheetUrl);
+  assert.deepEqual(saved.records, job.records);
 });
 
 test("an unknown continuation keeps the known active person and their binding even when deterministic answer IDs match", async () => {

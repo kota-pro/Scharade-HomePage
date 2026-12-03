@@ -134,7 +134,13 @@ if (!preview) {
           <ul class="roster-preview-source-links">
             {rosterSourceLinks(preview.source).map((source) => (
               <li>
-                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                <a
+                  class="roster-sheet-link"
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span aria-hidden="true">▶︎ </span>
                   {source.label}を開く
                 </a>
               </li>
@@ -226,8 +232,8 @@ if (!preview) {
                         {row.departureReason === "declined"
                           ? "継続しない"
                           : preview.source.term
-                            ? "両回答に氏名がない"
-                            : "新しい名簿に氏名がない"}
+                            ? "継続届未提出（入会フォームの回答もなし）"
+                            : "参照先の名簿に氏名がない"}
                       </span>
                       {row.accounts.length ? (
                         <ul class="roster-preview-account-effects">
@@ -274,7 +280,11 @@ if (!preview) {
               {summary.reviewRecords.map((row) => (
                 <li>
                   <strong>{displayName(row)}</strong>
-                  <span>{row.needsReview?.join(" / ")}</span>
+                  <ul class="roster-review-reasons">
+                    {row.needsReview?.map((reason) => (
+                      <li>{reason}</li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -297,7 +307,10 @@ if (!preview) {
               {summary.unresolved.map((row) => (
                 <li>
                   <strong>{displayName(row)}</strong>
-                  <span>{row.university || "大学未記入"}</span>
+                  <small>
+                    {row.university || "大学未記入"} ·
+                    氏名・大学・識別情報から以前の名簿との対応を確定できません
+                  </small>
                 </li>
               ))}
             </ul>

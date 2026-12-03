@@ -114,7 +114,7 @@ function doPost(e) {
           };
         }),
       );
-    if (p.action === "roster.export")
+    if (p.action === "roster.export.confirmed" || p.action === "roster.export")
       return clubReply_(
         clubLock_(function () {
           return clubExport_(p);
@@ -403,14 +403,20 @@ function clubCreateFile_(
   return file.id;
 }
 function clubTermState_(term) {
-  var key = "CLUB_TERM_" + term.year + "_" + term.season,
+  var sourceKey = clubHash_([
+      term.admission.spreadsheetId,
+      term.admission.sheetId,
+      term.continuation.spreadsheetId,
+      term.continuation.sheetId,
+    ]),
+    key = "CLUB_TERM_" + term.year + "_" + term.season + "_" + sourceKey,
     cfg = PropertiesService.getScriptProperties();
   var state = JSON.parse(cfg.getProperty(key) || "{}"),
     folder = clubFolder_(term.year, false);
   clubCreateFile_(
     state,
     "spreadsheetId",
-    "term-" + term.year + "-" + term.season,
+    "term-" + term.year + "-" + term.season + "-" + sourceKey,
     folder,
     "application/vnd.google-apps.spreadsheet",
     term.year +
@@ -573,6 +579,8 @@ function clubReadRoster_(source, kind) {
       kanaHash: kanaHash,
       submittedAt: new Date(time).toISOString(),
       active: active,
+      continuationIssue:
+        active === null ? (answer ? "invalid" : "blank") : undefined,
     });
   }
   return {
@@ -902,8 +910,6 @@ function clubMutate_(p) {
   Drive.Files.update({ name: title + "（回答）" }, state.spreadsheetId, null, {
     fields: "id",
   });
-  if (!welcome)
-    state.mergedSpreadsheetId = clubTermState_(p.input).state.spreadsheetId;
   var nextState = p.desiredState;
   if (p.desiredState === "open") {
     if (!clubUploadStatus_(form).ready)
@@ -1021,9 +1027,6 @@ function clubRemote_(id, state, check) {
       "#gid=" +
       state.sheetId,
     folderUrl: DriveApp.getFolderById(state.folderId).getUrl(),
-    mergedSpreadsheetUrl: state.mergedSpreadsheetId
-      ? SpreadsheetApp.openById(state.mergedSpreadsheetId).getUrl()
-      : undefined,
     state: state.state,
     revision: state.revision,
     closedReason: state.closedReason,
@@ -1119,7 +1122,7 @@ function closeDueClubForms() {
 function clubExport_(p) {
   clubUuid_(p.id);
   clubTerm_(p.term);
-  if (!Number.isSafeInteger(p.revision) || p.revision < 1)
+  if (!p.term.admission || !Number.isSafeInteger(p.revision) || p.revision < 1)
     throw new Error("INVALID");
   ["active", "retired", "review"].forEach(function (key) {
     if (
@@ -1140,31 +1143,36 @@ function clubExport_(p) {
   var entry = clubTermState_(p.term),
     state = entry.state,
     cfg = PropertiesService.getScriptProperties(),
-    fingerprint = clubHash_([p.active, p.retired, p.review]);
-  if (state.revision > p.revision)
+    fingerprint = clubHash_([p.active, p.retired, p.review]),
+    book = SpreadsheetApp.openById(state.spreadsheetId);
+  function published() {
     return {
       ok: true,
-      spreadsheetUrl: SpreadsheetApp.openById(state.spreadsheetId).getUrl(),
+      spreadsheetUrl:
+        book.getUrl().split("#")[0] +
+        "#gid=" +
+        book.getSheetByName("在籍者").getSheetId(),
     };
+  }
+  if (state.revision > p.revision) return published();
   if (
     state.revision === p.revision &&
     state.fingerprint &&
     state.fingerprint !== fingerprint
   )
     throw new Error("CONFLICT");
-  var book = SpreadsheetApp.openById(state.spreadsheetId),
-    headers = [
-      "人物ID",
-      "氏名",
-      "大学名",
-      "学年",
-      "性別",
-      "LINE名",
-      "在籍状態",
-      "要確認事項",
-      "回答元・回答日時",
-      "退会日時",
-    ];
+  var headers = [
+    "人物ID",
+    "氏名",
+    "大学名",
+    "学年",
+    "性別",
+    "LINE名",
+    "在籍状態",
+    "要確認事項",
+    "回答元・回答日時",
+    "退会日時",
+  ];
   function literal(value) {
     return /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
   }
@@ -1206,5 +1214,5 @@ function clubExport_(p) {
   state.revision = p.revision;
   state.fingerprint = fingerprint;
   cfg.setProperty(entry.key, JSON.stringify(state));
-  return { ok: true, spreadsheetUrl: book.getUrl() };
+  return published();
 }
