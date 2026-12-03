@@ -1,4 +1,9 @@
 import type { currentRosterExportStatus } from "../lib/rosterExports";
+import {
+  estimatedProgress,
+  setProgress,
+  showProgressCompletion,
+} from "./operationProgress";
 
 type SaveStatus = NonNullable<ReturnType<typeof currentRosterExportStatus>>;
 const labels: Record<SaveStatus["state"], string> = {
@@ -43,21 +48,12 @@ if (panel?.dataset.initialState) {
       0,
       status.checkedAt + Date.now() - receivedAt - queuedAt,
     );
-    // Google reports completion, but no partial progress. The estimate must
-    // leave room for slow requests and retries until completion is confirmed.
-    const saved = status.state === "saved";
-    const estimate = saved
-      ? 100
-      : Math.min(99, (100 * elapsed) / (elapsed + 4000));
-    const value = Math.max(parts.progress.value, estimate);
-    parts.progress.value = value;
-    const text = `${Math.floor(value)}%`;
-    if (parts.percent.textContent === text) return;
-    parts.percent.textContent = text;
-    parts.progress.setAttribute(
-      "aria-valuetext",
-      saved ? "100% 保存完了" : `${text}（目安）`,
-    );
+    // Google reports completion, but no partial progress.
+    const value =
+      status.state === "saved"
+        ? 100
+        : Math.max(parts.progress.value, estimatedProgress(elapsed));
+    setProgress(parts.progress, parts.percent, value);
   }
   function renderTime() {
     const now = status.checkedAt + Date.now() - receivedAt;
@@ -83,13 +79,12 @@ if (panel?.dataset.initialState) {
       .join(" · ");
     parts.time.hidden = !parts.time.textContent;
   }
-  function render() {
+  function render(finishing = false) {
     parts.period.textContent = `${status.year}年 ${status.season === "spring" ? "春" : "秋"}`;
     parts.retryId.value = status.id;
     if (parts.label.textContent !== labels[status.state])
       parts.label.textContent = labels[status.state];
-    parts.progressRow.hidden =
-      !isWaiting(status.state) && status.state !== "saved";
+    parts.progressRow.hidden = !isWaiting(status.state) && !finishing;
     renderProgress();
     parts.retry.hidden = !["retrying", "failed", "outdated"].includes(
       status.state,
@@ -100,7 +95,7 @@ if (panel?.dataset.initialState) {
         ? "Googleへの保存を再試行すると、現在の保存先を取得できます。"
         : "");
     parts.detail.hidden = !parts.detail.textContent;
-    parts.link.hidden = !status.url;
+    parts.link.hidden = !status.url || finishing;
     if (status.url) parts.link.href = status.url;
     else parts.link.removeAttribute("href");
     renderTime();
@@ -137,10 +132,18 @@ if (panel?.dataset.initialState) {
         queuedAt = result.export.queuedAt ?? result.export.checkedAt;
         parts.progress.value = 0;
       }
+      const finishing =
+        status.id === result.export.id &&
+        isWaiting(status.state) &&
+        result.export.state === "saved";
       status = result.export;
       receivedAt = Date.now();
       parts.network.hidden = true;
-      render();
+      render(finishing);
+      if (finishing) {
+        await showProgressCompletion();
+        render();
+      }
     } catch {
       parts.network.hidden = false;
     }

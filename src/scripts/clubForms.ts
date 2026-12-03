@@ -1,5 +1,9 @@
 import { readApiResponse, apiErrorMessage } from "./apiResponse";
 import { operationNotice, flashNotice } from "./siteNotice";
+import {
+  mountOperationProgress,
+  showProgressCompletion,
+} from "./operationProgress";
 import { welcomeFormTitle } from "../lib/clubFormTitle";
 
 const root = document.querySelector<HTMLElement>("[data-club-root]");
@@ -247,6 +251,44 @@ root
 root
   ?.querySelector<HTMLButtonElement>("[data-club-reload]")
   ?.addEventListener("click", () => location.reload());
+const deliveryProgress = new Map<
+  string,
+  ReturnType<typeof mountOperationProgress>
+>();
+root
+  ?.querySelectorAll<HTMLElement>("[data-club-progress]")
+  .forEach((element) => {
+    const id = element.closest<HTMLElement>("[data-club-id]")?.dataset.clubId;
+    if (!id) return;
+    const started = Date.parse(element.dataset.startedAt ?? "");
+    deliveryProgress.set(
+      id,
+      mountOperationProgress(
+        element,
+        "Googleへの反映",
+        Number.isFinite(started) ? Date.now() - started : 0,
+      ),
+    );
+  });
+async function finishDeliveryProgress(
+  forms: { id: string; delivery: string }[],
+) {
+  const finished: ReturnType<typeof mountOperationProgress>[] = [];
+  for (const [id, progress] of deliveryProgress) {
+    const delivery = forms.find((form) => form.id === id)?.delivery;
+    if (delivery === "pending") continue;
+    deliveryProgress.delete(id);
+    if (delivery === "error") progress.remove();
+    else {
+      progress.finish();
+      finished.push(progress);
+    }
+  }
+  if (finished.length) {
+    await showProgressCompletion();
+    finished.forEach((progress) => progress.remove());
+  }
+}
 async function poll() {
   if (!root || document.hidden || busy || confirming) return;
   try {
@@ -272,7 +314,8 @@ async function poll() {
       ]),
     );
     if (fingerprint === root.dataset.fingerprint) return;
-    if (dirty)
+    await finishDeliveryProgress(data.forms);
+    if (dirty || busy || confirming)
       root.querySelector<HTMLElement>("[data-club-updated]")!.hidden = false;
     else location.reload();
   } catch {

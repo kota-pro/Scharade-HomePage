@@ -364,9 +364,9 @@ const linkedCount = accounts.filter(
               </span>
             </p>
             <div
-              class="roster-save-progress"
+              class="operation-progress"
               data-save-progress-row
-              hidden={!waiting && save.state !== "saved"}
+              hidden={!waiting}
             >
               <progress
                 data-save-progress
@@ -713,40 +713,6 @@ const linkedCount = accounts.filter(
     flex-wrap: wrap;
     gap: 0.3rem 0.75rem;
   }
-  .roster-save-progress {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    width: min(100%, 32rem);
-  }
-  [data-save-progress] {
-    appearance: none;
-    flex: 1;
-    min-width: 0;
-    height: 0.65rem;
-    overflow: hidden;
-    border: 1px solid #767676;
-    border-radius: 999px;
-    background: #fff;
-    accent-color: #111;
-    direction: ltr;
-  }
-  [data-save-progress]::-webkit-progress-bar {
-    background: #fff;
-  }
-  [data-save-progress]::-webkit-progress-value {
-    background: #111;
-  }
-  [data-save-progress]::-moz-progress-bar {
-    background: #111;
-  }
-  [data-save-percent] {
-    min-width: 4ch;
-    color: #111;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
   .roster-account-identity small {
     color: #555;
   }

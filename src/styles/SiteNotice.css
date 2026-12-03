@@ -14,3 +14,33 @@
 .site-notices .site-notice > button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; height: 32px; min-width: 32px; min-height: 32px; max-width: 32px; font: inherit; font-size: 22px; line-height: 1; background: transparent; color: #333; cursor: pointer; pointer-events: auto; }
 .site-notices .site-notice > button:focus-visible { outline: 2px solid #0b8978; outline-offset: 2px; }
 @media (max-width: 600px) { .site-notices { inset: auto 16px max(16px, env(safe-area-inset-bottom)) auto; width: min(400px, calc(100vw - 32px)); } }
+
+.operation-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: min(100%, 32rem);
+}
+.operation-progress progress {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 0.65rem;
+  overflow: hidden;
+  border: 1px solid #767676;
+  border-radius: 999px;
+  background: #fff;
+  accent-color: #111;
+  direction: ltr;
+}
+.operation-progress progress::-webkit-progress-bar { background: #fff; }
+.operation-progress progress::-webkit-progress-value { background: #111; }
+.operation-progress progress::-moz-progress-bar { background: #111; }
+.operation-progress span {
+  min-width: 4ch;
+  color: #111;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.site-notice:has(.operation-progress) { flex-wrap: wrap; border-left-color: #111; }
+.site-notice .operation-progress { flex: 1 0 100%; }

@@ -283,6 +283,9 @@ const fingerprint = data
                           : "Googleに保存しています。完了するとリンクが表示されます。")}
                     </p>
                   )}
+                  {form.delivery === "pending" && (
+                    <div data-club-progress data-started-at={form.updatedAt} />
+                  )}
                   {expired && !busy && (
                     <p>
                       提出期限を過ぎています。Google側の受付終了を確認中です。

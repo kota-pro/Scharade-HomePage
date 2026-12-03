@@ -83,9 +83,53 @@ test('middleware denials are numbered before feature handlers, and member inline
   expect(denied.status()).toBe(403); expect((await denied.json()).errorCode).toBe('SITE-003');
   await page.goto('/Portfolio/edit');
   await expect(page.locator('#portfolio-form')).toBeVisible();
-  await page.route('**/api/portfolio/update', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, errorCode: 'SITE-011', message: '現在、保存できませんでした。時間をおいて再度お試しください。' }) }));
+  let releaseResponse!: () => void;
+  const hold = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route('**/api/portfolio/update', async route => {
+    await hold;
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, errorCode: 'SITE-011', message: '現在、保存できませんでした。時間をおいて再度お試しください。' }) });
+  });
   const name = page.locator('#field-name'); await name.fill('保存失敗でも残す名前');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#submit-button').click();
+  const progress = page.locator('.site-notice').getByRole('progressbar');
+  try {
+    await expect(progress).toBeVisible();
+    const value = () => progress.evaluate((bar: HTMLProgressElement) => bar.value);
+    const first = await value();
+    await expect.poll(value).toBeGreaterThan(first);
+    expect(await value()).toBeLessThan(100);
+  } finally {
+    releaseResponse();
+  }
+  await expect(progress).toBeHidden();
   await expect(page.locator('#status-message')).toContainText('SITE-011'); await expect(name).toHaveValue('保存失敗でも残す名前');
+});
+
+test('a slow public contact submission uses the shared progress bar until the response', async ({ page }) => {
+  let releaseResponse!: () => void;
+  const hold = new Promise<void>(resolve => { releaseResponse = resolve; });
+  await page.route('**/api/contact', async route => {
+    await hold;
+    await route.fulfill({ json: { ok: true, message: 'お問い合わせを受け付けました。' } });
+  });
+  await page.goto('/Contact');
+  const form = page.locator('#contact-form');
+  await form.locator('[name="name"]').fill('テスト会員');
+  await form.locator('[name="furigana"]').fill('テストカイイン');
+  await form.locator('[name="institution"]').fill('テスト大学');
+  await form.locator('[name="email"]').fill('test@example.invalid');
+  await form.locator('#grade-1').check();
+  await form.locator('#inquiry-1').check();
+  await form.locator('button[type="submit"]').click();
+  await page.locator('#contact-send').click();
+  const progress = page.locator('.site-notice').getByRole('progressbar');
+  try {
+    await expect(progress).toBeVisible();
+    expect(await progress.evaluate((bar: HTMLProgressElement) => bar.value)).toBeLessThan(100);
+  } finally {
+    releaseResponse();
+  }
+  await expect(page.locator('#contact-result')).toHaveText('お問い合わせを受け付けました。');
+  await expect(progress).toBeHidden();
 });

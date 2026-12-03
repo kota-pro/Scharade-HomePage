@@ -1,8 +1,10 @@
 import { noticeDuration } from "../lib/noticeTiming.ts";
 import { formatSiteError } from '../lib/siteErrors.ts';
 import { reportDisplayedError } from './siteErrorReports.ts';
+import { mountOperationProgress, showProgressCompletion } from "./operationProgress";
+import { setupSiteWriteProgress } from "./siteWriteProgress";
 export type NoticeKind = "success" | "error" | "progress";
-type NoticeItem = { element: HTMLElement; timer?: number; deadline: number; remaining: number; hovered: boolean; focused: boolean };
+type NoticeItem = { progress?: ReturnType<typeof mountOperationProgress>; element: HTMLElement; timer?: number; deadline: number; remaining: number; hovered: boolean; focused: boolean };
 type NoticeState = { host: HTMLElement; items: Map<string, NoticeItem> };
 declare global { interface Window { scharadeNotices?: NoticeState } }
 function state() {
@@ -35,7 +37,7 @@ function raise(host: HTMLElement) {
 export function dismissNotice(id: string) {
   const s = state(), item = s.items.get(id);
   if (!item) return;
-  clearTimeout(item.timer); item.element.remove(); s.items.delete(id);
+  clearTimeout(item.timer); item.progress?.remove(); item.element.remove(); s.items.delete(id);
   if (!s.items.size) { try { s.host.hidePopover?.(); } catch {} }
 }
 export function notify(message: string, kind: NoticeKind = "success", id: string = crypto.randomUUID()): string {
@@ -48,13 +50,18 @@ export function notify(message: string, kind: NoticeKind = "success", id: string
     const text = document.createElement("p"), close = document.createElement("button");
     text.className = "site-notice-text"; close.type = "button"; close.textContent = "×";
     close.setAttribute("aria-label", "通知を閉じる"); close.addEventListener("click", () => dismissNotice(id));
-    element.append(text,close); s.host.append(element);
+    element.append(text, close); s.host.append(element);
     item = { element, deadline: 0, remaining: 0, hovered: false, focused: false }; s.items.set(id,item);
     const focus = (value:boolean) => {const current=s.items.get(id);if(current)pause(id,current,"focused",value);};
     element.addEventListener("focusin",()=>focus(true));
     element.addEventListener("focusout",event=>{if(!(event.relatedTarget instanceof Node) || !element.contains(event.relatedTarget))focus(false);});
   }
-  clearTimeout(item.timer); item.element.dataset.kind = kind;
+  clearTimeout(item.timer);
+  if (kind !== "progress" && item.progress) {
+    item.progress.remove();
+    delete item.progress;
+  }
+  item.element.dataset.kind = kind;
   item.element.setAttribute("role", kind === "error" ? "alert" : "status");
   item.element.querySelector("p")!.textContent = message;
   item.remaining = noticeDuration(message); arm(id,item);
@@ -68,7 +75,7 @@ function pause(id:string,item:NoticeItem,key:"hovered"|"focused",value:boolean) 
 }
 function arm(id: string, item: NoticeItem) {
   clearTimeout(item.timer); item.timer = undefined;
-  if (item.hovered || item.focused) return;
+  if (item.hovered || item.focused || item.progress) return;
   item.deadline = Date.now()+item.remaining;
   item.timer = window.setTimeout(()=>dismissNotice(id),item.remaining);
 }
@@ -79,8 +86,49 @@ export function operationNotice(message: string, error = false, id = "operation"
 export function flashNotice(message: string, kind: Exclude<NoticeKind,"progress"> = "success") {
   try { sessionStorage.setItem("scharade-notice",JSON.stringify({message,kind,at:Date.now()})); } catch {}
 }
+function trackSiteWrite() {
+  const started = performance.now();
+  let active: { id: string; item: NoticeItem; progress: ReturnType<typeof mountOperationProgress> } | undefined;
+  const delay = window.setTimeout(() => {
+    const notices = state();
+    const reusable = [...notices.items].reverse().find(
+      ([, item]) => item.element.dataset.kind === "progress" && !item.progress,
+    );
+    const id = reusable?.[0] ?? notify("処理しています…", "progress");
+    const item = notices.items.get(id)!;
+    const progress = mountOperationProgress(
+      item.element,
+      item.element.querySelector("p")!.textContent || "処理の進捗",
+      performance.now() - started,
+    );
+    item.progress = progress;
+    arm(id, item);
+    active = { id, item, progress };
+  }, 600);
+
+  return (ok: boolean) => {
+    window.clearTimeout(delay);
+    if (!active) return;
+    const { id, item, progress } = active;
+    const dismiss = () => {
+      if (state().items.get(id) === item && item.progress === progress)
+        dismissNotice(id);
+    };
+    if (ok && item.progress === progress) {
+      progress.finish();
+      void showProgressCompletion().then(dismiss);
+    } else {
+      dismiss();
+    }
+  };
+}
+let installedWriteProgress = false;
 export function setupNotices() {
   state();
+  if (!installedWriteProgress) {
+    installedWriteProgress = true;
+    setupSiteWriteProgress(trackSiteWrite);
+  }
   try {
     const value=sessionStorage.getItem("scharade-notice"); sessionStorage.removeItem("scharade-notice");
     if(value) { const data=JSON.parse(value); if(Date.now()-data.at<60000 && typeof data.message==="string") notify(data.message,data.kind==="error"?"error":"success"); }
