@@ -599,7 +599,22 @@ test("confirmed exports preserve unrelated tabs, escape formulas, and reject sta
   assert.equal(book.locale, "ja_JP");
   assert.equal(book.getSheetByName("在籍者").rows[1][1], "'=PRIVATE()");
   book.insertSheet("担当者のメモ").rows.push(["保持する"]);
+  const active = book.getSheetByName("在籍者");
+  const getRange = active.getRange;
+  active.getRange = (start: number, ...args: number[]) => {
+    const range = getRange(start, ...args);
+    range.setNumberFormat = () => {
+      throw new Error("Cannot set format on a typed column");
+    };
+    if (start === 1)
+      range.clearContent = () => {
+        throw new Error("Table headers cannot be cleared");
+      };
+    return range;
+  };
   assert.equal(h.send({ ...request, revision: 2, active: [] }).ok, true);
+  assert.equal(active.rows[0][0], "人物ID");
+  assert.equal(active.rows[1][1], "");
   assert.equal(book.getSheetByName("担当者のメモ").rows[0][0], "保持する");
   assert.equal(h.send(request).ok, true);
   assert.notEqual(book.getSheetByName("在籍者").rows[1]?.[1], "'=PRIVATE()");

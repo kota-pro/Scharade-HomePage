@@ -84,6 +84,39 @@ export async function postClubForms(
         "統合名簿をGoogleに保存するには、Google Apps Scriptの更新が必要です。",
       );
     }
+    if (
+      data?.code === "ROSTER_EXPORT_FAILED" &&
+      data.owner === clubFormsOwner &&
+      data.rootFolderId === clubFormsRootId
+    ) {
+      const stages: Record<string, string> = {
+        destination: "Driveの保存先の確認",
+        open: "統合名簿を開く処理",
+        在籍者: "在籍者タブへの書き込み",
+        退会者: "退会者タブへの書き込み",
+        要確認: "要確認タブへの書き込み",
+        flush: "Googleスプレッドシートへの確定",
+        record: "保存結果の記録",
+      };
+      const problems: Record<string, string> = {
+        trashed: "保存先がゴミ箱にあります。",
+        unavailable:
+          "Googleが保存先を開けませんでした。ファイルの状態を確認してください。",
+        protected: "シートまたは対象のセルが保護されています。",
+        columnType:
+          "列の型により書き込めません。対象タブのテーブル設定を確認してください。",
+        permission: "連携用Googleアカウントの編集権限を確認してください。",
+        quota: "Googleの処理上限に達しました。時間をおいて再試行してください。",
+        timeout: "Googleの応答が時間内に返りませんでした。",
+      };
+      const stage = Object.hasOwn(stages, data.stage)
+        ? stages[data.stage]
+        : "統合名簿の保存";
+      const problem = Object.hasOwn(problems, data.problem)
+        ? problems[data.problem]
+        : "Googleから詳しい原因を取得できませんでした。";
+      throw new Error(`${stage}に失敗しました。${problem}`);
+    }
     const messages: Record<string, string> = {
       INVALID_SOURCE:
         "フォームまたは回答シートのURLと閲覧権限を確認してください。",

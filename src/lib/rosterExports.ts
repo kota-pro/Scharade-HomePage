@@ -50,6 +50,48 @@ export function publishedRosterUrl(job: RosterExport) {
     return url;
 }
 
+export function currentRosterExportStatus(
+  data: ReturnType<typeof readActivities>,
+) {
+  const term = data.roster?.term;
+  const job =
+    term &&
+    latestRosterExports(data.rosterExports ?? []).find((item) =>
+      sameRosterExportSource(term, item.term),
+    );
+  if (!job) return null;
+  const url = publishedRosterUrl(job);
+  const configured = clubFormsConfigured();
+  const state = url
+    ? "saved"
+    : !configured
+      ? "unconfigured"
+      : job.status === "done"
+        ? "outdated"
+        : job.status === "error"
+          ? "failed"
+          : job.status === "processing"
+            ? "processing"
+            : job.error
+              ? "retrying"
+              : "queued";
+  const fallback = Date.parse(data.roster?.fetchedAt ?? "");
+  return {
+    id: job.id,
+    year: job.term.year,
+    season: job.term.season,
+    state,
+    url,
+    error: state === "failed" || state === "retrying" ? job.error : undefined,
+    queuedAt:
+      job.queuedAt ?? (Number.isFinite(fallback) ? fallback : undefined),
+    nextAttemptAt: state === "retrying" ? job.nextAttemptAt : undefined,
+    completedAt: job.completedAt,
+    attempts: job.attempts,
+    checkedAt: Date.now(),
+  };
+}
+
 export async function drainRosterExports(limit = 2, shouldStop = () => false) {
   let attempted = 0,
     completed = 0;
@@ -143,6 +185,7 @@ export async function drainRosterExports(limit = 2, shouldStop = () => false) {
       if (spreadsheetUrl) {
         current.status = "done";
         current.spreadsheetUrl = spreadsheetUrl;
+        current.completedAt = Date.now();
         delete current.error;
         completed++;
         if (

@@ -1,0 +1,103 @@
+---
+import type { RosterRecord } from "../lib/activityTypes.ts";
+import { displayName } from "../lib/groupPresentation.ts";
+import type { RosterSource } from "../lib/activityRoster.ts";
+import { rosterSourceLinks } from "../lib/termRoster.ts";
+
+interface Props {
+  rows: RosterRecord[];
+  source: RosterSource;
+}
+const { rows, source } = Astro.props;
+const links = rosterSourceLinks(source);
+const primarySource = (row: RosterRecord) =>
+  row.provenance?.find((entry) => entry.kind === "continuation") ??
+  row.provenance?.find((entry) => entry.kind === "admission");
+const date = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+function correction(reason: string, row: RosterRecord) {
+  const latest = primarySource(row);
+  const primary = links[latest?.kind === "continuation" ? 1 : 0];
+  if (source.term && /継続届未提出|継続するか|継続の回答/.test(reason))
+    return {
+      link: links[1],
+      instruction: reason.includes("未提出")
+        ? "本人に対象期間の継続フォームを提出してもらってください。"
+        : "最新の回答の「継続しますか」を「はい」か「いいえ」に訂正してください。",
+    };
+  if (reason.includes("学年"))
+    return {
+      link: primary,
+      instruction:
+        "最新の回答の「学年」を本人に確認して訂正してください。使える例は「1年生」〜「6年生」「修士1年」「博士1年」「その他」です。「休学1年」などの表記は、本人に現在の学年を確認してください。",
+    };
+  if (reason.includes("性別")) {
+    const entry = row.provenance?.find((item) => item.kind === "admission");
+    return {
+      link: entry ? links[0] : primary,
+      instruction:
+        "回答元の性別欄を本人に確認し、フォームの選択肢に沿って訂正してください。継続フォームに性別欄がなければ、入会時の回答を確認してください。",
+    };
+  }
+  return {
+    link: primary,
+    instruction:
+      "回答の氏名・大学名・ふりがな・学籍番号を本人に確認してください。別人の回答はそれぞれの情報に訂正してください。",
+  };
+}
+---
+
+<ol>
+  <li>
+    下のメンバーごとに「回答元」を開き、氏名と回答日時で該当する行を探します。本人が回答を訂正した場合は、最新の行を確認します。
+  </li>
+  <li>
+    該当する回答を訂正したら、名簿の変更内容をもう一度取得し、「回答の確認が必要なメンバー」から外れたことを確認します。
+  </li>
+  <li>
+    変更内容を確認して適用します。Googleの統合名簿は、保存が完了すると更新されます。
+  </li>
+</ol>
+<ul class="activity-list roster-answer-list">
+  {
+    rows.map((row) => {
+      const latest = primarySource(row);
+      const submittedAt = latest && Date.parse(latest.submittedAt);
+      return (
+        <li>
+          <strong>{displayName(row)}</strong>
+          {latest &&
+            submittedAt !== undefined &&
+            Number.isFinite(submittedAt) && (
+              <small>
+                {latest.kind === "admission" ? "入会" : "継続"}の回答日時{" "}
+                {date.format(submittedAt)}
+              </small>
+            )}
+          <ul class="roster-review-reasons">
+            {row.needsReview?.map((reason) => {
+              const step = correction(reason, row);
+              return (
+                <li>
+                  <strong>{reason}</strong>
+                  <div>{step.instruction}</div>
+                  <a
+                    href={step.link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span aria-hidden="true">▶︎ </span>
+                    {step.link.label}を開く
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      );
+    })
+  }
+</ul>

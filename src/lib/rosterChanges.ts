@@ -130,6 +130,8 @@ export async function rosterChangeAction(
           job.status = "pending";
           job.attempts = 0;
           job.nextAttemptAt = 0;
+          job.queuedAt = Date.now();
+          delete job.completedAt;
           delete job.error;
           delete job.spreadsheetUrl;
           writeData("member-activities.json", data);
@@ -376,6 +378,7 @@ export async function rosterChangeAction(
           status: "pending",
           attempts: 0,
           nextAttemptAt: 0,
+          queuedAt: Date.parse(at),
         });
       } else if (sourceChanged) queueRosterPortfolioGrades(data, current, at);
       writeData("member-activities.json", data);

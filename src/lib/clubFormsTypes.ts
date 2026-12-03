@@ -100,6 +100,8 @@ export type RosterExport = {
   revision: number;
   records: import("./activityTypes.ts").RosterRecord[];
   retiredRecords: import("./activityTypes.ts").RosterRecord[];
+  queuedAt?: number;
+  completedAt?: number;
   status: "pending" | "processing" | "done" | "error" | "cancelled";
   attempts: number;
   nextAttemptAt: number;

@@ -5,6 +5,7 @@ import "../../../styles/Member.css";
 import "../../../styles/Activities.css";
 import { readUsers, isExecutive } from "../../../lib/auth";
 import GroupPersonPicker from "../../../components/GroupPersonPicker.astro";
+import RosterAnswerReview from "../../../components/RosterAnswerReview.astro";
 import { displayName } from "../../../lib/groupPresentation";
 import { readActivities } from "../../../lib/activities";
 import {
@@ -20,6 +21,7 @@ import {
 import { rosterSourceLinks } from "../../../lib/termRoster";
 import { clubFormsConfigured } from "../../../lib/clubFormsGoogle";
 import {
+  currentRosterExportStatus,
   latestRosterExports,
   publishedRosterUrl,
   sameRosterExportSource,
@@ -72,7 +74,13 @@ const exports = latestRosterExports(data.rosterExports ?? []);
 const term = roster?.term;
 const currentExport =
   term && exports.find((job) => sameRosterExportSource(term, job.term));
-const currentUrl = currentExport && publishedRosterUrl(currentExport);
+const save = currentRosterExportStatus(data);
+const reviewRows =
+  roster?.records.filter((row) => row.needsReview?.length) ?? [];
+const waiting =
+  save?.state === "queued" ||
+  save?.state === "processing" ||
+  save?.state === "retrying";
 const history = exports
   .filter((job) => job.id !== currentExport?.id)
   .slice(0, 10);
@@ -87,7 +95,7 @@ const saveStatus = (job: (typeof exports)[number]) =>
         : job.status === "error"
           ? "Googleへの保存に失敗しました"
           : job.error
-            ? "Googleへの保存に失敗しました。自動で再試行します"
+            ? "Googleへの保存を自動で再試行します"
             : "Googleへの保存待ちです";
 const canRetry = (job: (typeof exports)[number]) =>
   configured &&
@@ -156,6 +164,13 @@ const linkedCount = accounts.filter(
           )
         }
         <li><a href="#roster-source">Google名簿の更新・参照先</a></li>
+        {
+          reviewRows.length > 0 && (
+            <li>
+              <a href="#roster-answer-review">要確認の直し方</a>
+            </li>
+          )
+        }
         {
           hasUpdateHistory && (
             <li>
@@ -277,6 +292,16 @@ const linkedCount = accounts.filter(
       </section>
     )
   }
+  {
+    roster && reviewRows.length > 0 && (
+      <section class="admin-section" id="roster-answer-review">
+        <h3>要確認の回答を直す</h3>
+        <RosterAnswerReview rows={reviewRows} source={roster} />
+        <a href="#roster-refresh">Google名簿の更新・参照先へ</a>
+        <p>回答を訂正したら「Google名簿から更新」を押してください。</p>
+      </section>
+    )
+  }
   <section
     class="admin-section"
     id="roster-source"
@@ -314,6 +339,7 @@ const linkedCount = accounts.filter(
       class="activity-form"
       data-activity-action="roster.sync"
       data-revision={roster?.revision ?? 0}
+      id="roster-refresh"
       data-redirect={roster?.term
         ? "/Admin/grouping-roster/preview?id={previewId}"
         : undefined}
@@ -323,48 +349,59 @@ const linkedCount = accounts.filter(
     </form>
     <section id="roster-google-save" class="roster-source-options">
       <h4>統合名簿のGoogle保存状況</h4>
-      <p>
-        名簿の変更を適用すると、在籍者・退会者・要確認の一覧をGoogleに保存します。
-      </p>
       {
-        currentExport ? (
-          <>
-            <p>
-              <strong>
+        currentExport && save ? (
+          <div data-roster-save data-initial-state={JSON.stringify(save)}>
+            <p class="roster-save-status" role="status">
+              <strong data-save-period>
                 {currentExport.term.year}年{" "}
                 {clubSeasonLabels[currentExport.term.season]}
               </strong>
-              {" · "}
-              {saveStatus(currentExport)}
+              <span data-save-state>
+                {save.state === "unconfigured"
+                  ? "Google連携の設定が必要です"
+                  : saveStatus(currentExport)}
+              </span>
             </p>
-            {currentUrl && (
-              <a
-                class="roster-sheet-link"
-                href={currentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span aria-hidden="true">▶︎ </span>
-                確定した統合名簿をGoogleで開く
-              </a>
-            )}
-            {currentExport.error && <p>{currentExport.error}</p>}
-            {currentExport.status === "done" && !currentUrl && (
-              <p>
-                「Googleへの保存を再試行」で、確定した名簿を開けるようにします。
-              </p>
-            )}
-            {!currentUrl && !configured && (
-              <p>管理者によるGoogle連携の設定が必要です。</p>
-            )}
-            {canRetry(currentExport) && (
-              <form class="activity-form" data-activity-action="roster.retry">
-                <input type="hidden" name="exportId" value={currentExport.id} />
-                <button type="submit">Googleへの保存を再試行</button>
-                <p data-status role="status" aria-live="polite" />
-              </form>
-            )}
-          </>
+            <progress
+              data-save-progress
+              hidden={!waiting}
+              aria-label="統合名簿のGoogle保存"
+            />
+            <p data-save-time />
+            <p
+              data-save-detail
+              hidden={!save.error && save.state !== "outdated"}
+            >
+              {save.error ??
+                (save.state === "outdated"
+                  ? "Googleへの保存を再試行すると、現在の保存先を取得できます。"
+                  : "")}
+            </p>
+            <p data-save-network hidden>
+              最新の保存状況を確認できませんでした。接続が戻り次第、再確認します。
+            </p>
+            <a
+              class="roster-sheet-link"
+              data-save-link
+              href={save.url}
+              hidden={!save.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span aria-hidden="true">▶︎ </span>確定した統合名簿をGoogleで開く
+            </a>
+            <form
+              class="activity-form"
+              data-activity-action="roster.retry"
+              data-save-retry
+              hidden={!canRetry(currentExport)}
+            >
+              <input type="hidden" name="exportId" value={currentExport.id} />
+              <button type="submit">Googleへの保存を再試行</button>
+              <p data-status role="status" aria-live="polite" />
+            </form>
+          </div>
         ) : (
           <p>
             {term
@@ -651,15 +688,31 @@ const linkedCount = accounts.filter(
 
 <script>
   import "../../../scripts/activities";
+  import "../../../scripts/rosterSaveStatus";
 </script>
 
 <style>
+  [data-roster-save] [hidden] {
+    display: none;
+  }
+  .roster-save-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.75rem;
+  }
+  [data-save-progress] {
+    display: block;
+    width: min(100%, 30rem);
+    height: 1rem;
+  }
+
   .roster-account-identity small {
     color: #555;
   }
   #roster-accounts,
   #roster-source,
   #roster-google-save,
+  #roster-answer-review,
   #roster-updates {
     scroll-margin-top: calc(max(8.3vw, 60px) + 20px);
   }

@@ -680,17 +680,21 @@ test("two-source roster preview shows explicit declines and grade changes, appli
       })
       .click(),
   ]);
-  await expect
-    .poll(async () => {
-      await page.reload();
-      return page
-        .getByRole("link", {
-          name: "確定した統合名簿をGoogleで開く",
-          exact: true,
-        })
-        .count();
-    })
-    .toBe(1);
+  await expect(page).toHaveURL(/grouping-roster\?saved=1#roster-google-save$/);
+  await expect(
+    page.getByRole("link", {
+      name: "確定した統合名簿をGoogleで開く",
+      exact: true,
+    }),
+  ).toBeVisible({ timeout: 15000 });
+  const saveResponse = await page.request.get(
+    "/api/admin/grouping-roster/status",
+  );
+  expect(saveResponse.ok()).toBe(true);
+  expect((await saveResponse.json()).export).toMatchObject({
+    state: "saved",
+    year: 2027,
+  });
   await expect(
     page.getByRole("link", { name: "入会フォームの回答", exact: true }),
   ).toHaveAttribute("href", admission);

@@ -1140,79 +1140,116 @@ function clubExport_(p) {
     )
       throw new Error("INVALID");
   });
-  var entry = clubTermState_(p.term),
-    state = entry.state,
-    cfg = PropertiesService.getScriptProperties(),
-    fingerprint = clubHash_([p.active, p.retired, p.review]),
-    book = SpreadsheetApp.openById(state.spreadsheetId);
-  function published() {
+  var stage = "destination";
+  try {
+    var entry = clubTermState_(p.term),
+      state = entry.state,
+      cfg = PropertiesService.getScriptProperties(),
+      fingerprint = clubHash_([p.active, p.retired, p.review]);
+    stage = "open";
+    var book = SpreadsheetApp.openById(state.spreadsheetId);
+    function published() {
+      return {
+        ok: true,
+        spreadsheetUrl:
+          book.getUrl().split("#")[0] +
+          "#gid=" +
+          book.getSheetByName("在籍者").getSheetId(),
+      };
+    }
+    if (state.revision > p.revision) return published();
+    if (
+      state.revision === p.revision &&
+      state.fingerprint &&
+      state.fingerprint !== fingerprint
+    )
+      throw new Error("CONFLICT");
+    var headers = [
+      "人物ID",
+      "氏名",
+      "大学名",
+      "学年",
+      "性別",
+      "LINE名",
+      "在籍状態",
+      "要確認事項",
+      "回答元・回答日時",
+      "退会日時",
+    ];
+    function literal(value) {
+      return /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
+    }
+    [
+      ["在籍者", p.active],
+      ["退会者", p.retired],
+      ["要確認", p.review],
+    ].forEach(function (pair) {
+      stage = pair[0];
+      var existing = book.getSheetByName(pair[0]),
+        sheet = existing || book.insertSheet(pair[0]),
+        lastRow = sheet.getLastRow(),
+        values = [headers].concat(pair[1]).map(function (row) {
+          return row.map(literal);
+        });
+      if (sheet.getMaxRows() < values.length)
+        sheet.insertRowsAfter(
+          sheet.getMaxRows(),
+          values.length - sheet.getMaxRows(),
+        );
+      if (sheet.getMaxColumns() < 10)
+        sheet.insertColumnsAfter(
+          sheet.getMaxColumns(),
+          10 - sheet.getMaxColumns(),
+        );
+      var target = sheet.getRange(1, 1, values.length, 10);
+      if (!existing) target.setNumberFormat("@");
+      // A Sheets table can reject changes to its column formats. Write the new
+      // rows first so a rejected write cannot clear the previous roster.
+      target.setValues(values);
+      if (lastRow > values.length)
+        sheet
+          .getRange(values.length + 1, 1, lastRow - values.length, 10)
+          .clearContent();
+      sheet.setFrozenRows(1);
+      sheet
+        .getRange(1, 1)
+        .setNote(
+          "自動生成の確定名簿です。訂正は元のフォーム回答で行い、サイトの名簿画面で確認・適用してください。更新日時：" +
+            Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm"),
+        );
+    });
+    stage = "flush";
+    SpreadsheetApp.flush();
+    state.revision = p.revision;
+    state.fingerprint = fingerprint;
+    stage = "record";
+    cfg.setProperty(entry.key, JSON.stringify(state));
+    return published();
+  } catch (error) {
+    var message = String((error && error.message) || "");
+    if (message === "RECONCILING" || message === "CONFLICT") throw error;
+    var problem = /trashed|ゴミ箱/i.test(message)
+      ? "trashed"
+      : /not found|missing|見つかりません|while accessing document|アクセス中/i.test(
+            message,
+          )
+        ? "unavailable"
+        : /protected|保護/i.test(message)
+          ? "protected"
+          : /column type|typed column|列の型|型.*列/i.test(message)
+            ? "columnType"
+            : /permission|denied|権限/i.test(message)
+              ? "permission"
+              : /too many|quota|制限/i.test(message)
+                ? "quota"
+                : /timeout|timed out|タイムアウト/i.test(message)
+                  ? "timeout"
+                  : "unknown";
     return {
-      ok: true,
-      spreadsheetUrl:
-        book.getUrl().split("#")[0] +
-        "#gid=" +
-        book.getSheetByName("在籍者").getSheetId(),
+      ok: false,
+      code: "ROSTER_EXPORT_FAILED",
+      stage: stage,
+      problem: problem,
     };
   }
-  if (state.revision > p.revision) return published();
-  if (
-    state.revision === p.revision &&
-    state.fingerprint &&
-    state.fingerprint !== fingerprint
-  )
-    throw new Error("CONFLICT");
-  var headers = [
-    "人物ID",
-    "氏名",
-    "大学名",
-    "学年",
-    "性別",
-    "LINE名",
-    "在籍状態",
-    "要確認事項",
-    "回答元・回答日時",
-    "退会日時",
-  ];
-  function literal(value) {
-    return /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
-  }
-  [
-    ["在籍者", p.active],
-    ["退会者", p.retired],
-    ["要確認", p.review],
-  ].forEach(function (pair) {
-    var sheet = book.getSheetByName(pair[0]) || book.insertSheet(pair[0]),
-      values = [headers].concat(pair[1]).map(function (row) {
-        return row.map(literal);
-      });
-    if (sheet.getMaxRows() < values.length)
-      sheet.insertRowsAfter(
-        sheet.getMaxRows(),
-        values.length - sheet.getMaxRows(),
-      );
-    if (sheet.getMaxColumns() < 10)
-      sheet.insertColumnsAfter(
-        sheet.getMaxColumns(),
-        10 - sheet.getMaxColumns(),
-      );
-    sheet
-      .getRange(1, 1, Math.max(sheet.getLastRow(), values.length), 10)
-      .clearContent();
-    sheet
-      .getRange(1, 1, values.length, 10)
-      .setNumberFormat("@")
-      .setValues(values);
-    sheet.setFrozenRows(1);
-    sheet
-      .getRange(1, 1)
-      .setNote(
-        "自動生成の確定名簿です。訂正は元のフォーム回答で行い、サイトの名簿画面で確認・適用してください。更新日時：" +
-          Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm"),
-      );
-  });
-  SpreadsheetApp.flush();
-  state.revision = p.revision;
-  state.fingerprint = fingerprint;
-  cfg.setProperty(entry.key, JSON.stringify(state));
-  return published();
 }

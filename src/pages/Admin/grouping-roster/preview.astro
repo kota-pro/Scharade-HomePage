@@ -1,4 +1,5 @@
 ---
+import RosterAnswerReview from "../../../components/RosterAnswerReview.astro";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import "../../../styles/Member.css";
 import "../../../styles/Activities.css";
@@ -266,28 +267,65 @@ if (!preview) {
           )}
         </section>
 
-        {summary.reviewRecords.length > 0 && (
+        {(preview.source.term || summary.reviewRecords.length > 0) && (
           <section
             class="admin-section admin-editor-target"
             id="preview-answers"
             aria-labelledby="preview-answers-heading"
           >
             <h3 id="preview-answers-heading">回答の確認が必要なメンバー</h3>
-            <p>
-              本人や継続意思を確定できない旧会員は、現在の在籍状態を保持します。元の回答と照合してください。
-            </p>
-            <ul class="activity-list roster-preview-list">
-              {summary.reviewRecords.map((row) => (
-                <li>
-                  <strong>{displayName(row)}</strong>
-                  <ul class="roster-review-reasons">
-                    {row.needsReview?.map((reason) => (
-                      <li>{reason}</li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+            {summary.reviewRecords.length ? (
+              <RosterAnswerReview
+                rows={summary.reviewRecords}
+                source={preview.source}
+              />
+            ) : (
+              <p>確認が必要な回答はありません。</p>
+            )}
+            {!stale && summary.reviewRecords.length > 0 && (
+              <form
+                class="activity-form"
+                data-activity-action="roster.preview"
+                data-revision={preview.revision}
+                data-redirect={`${rosterPath}/preview?id={previewId}#preview-answers`}
+              >
+                {preview.source.term ? (
+                  <>
+                    <input type="hidden" name="mode" value="term" />
+                    <input
+                      type="hidden"
+                      name="year"
+                      value={preview.source.term.year}
+                    />
+                    <input
+                      type="hidden"
+                      name="season"
+                      value={preview.source.term.season}
+                    />
+                    <input
+                      type="hidden"
+                      name="admissionUrl"
+                      value={rosterSourceLinks(preview.source)[0].url}
+                    />
+                    <input
+                      type="hidden"
+                      name="continuationUrl"
+                      value={rosterSourceLinks(preview.source)[1].url}
+                    />
+                  </>
+                ) : (
+                  <input
+                    type="hidden"
+                    name="url"
+                    value={rosterSourceLinks(preview.source)[0].url}
+                  />
+                )}
+                <button type="submit" class="admin-button">
+                  訂正した回答を取得し直す
+                </button>
+                <p data-status role="status" aria-live="polite" />
+              </form>
+            )}
           </section>
         )}
 
@@ -331,7 +369,7 @@ if (!preview) {
               <form
                 class="activity-form"
                 data-activity-action="roster.apply"
-                data-redirect={rosterPath}
+                data-redirect={`${rosterPath}#roster-google-save`}
               >
                 <input type="hidden" name="previewId" value={preview.id} />
                 <label class="activity-check">

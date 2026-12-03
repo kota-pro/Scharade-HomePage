@@ -16,7 +16,10 @@ import {
 } from "../src/lib/rosterChanges.ts";
 import { emptyActivities, defaultRules } from "../src/lib/activityTypes.ts";
 import { writeData } from "../src/lib/store.ts";
-import { drainRosterExports } from "../src/lib/rosterExports.ts";
+import {
+  currentRosterExportStatus,
+  drainRosterExports,
+} from "../src/lib/rosterExports.ts";
 import { drainRosterPortfolioUpdates } from "../src/lib/rosterPortfolioUpdates.ts";
 import { applyAccountReview } from "../src/lib/accountReview.ts";
 import { readUsers } from "../src/lib/auth.ts";
@@ -607,11 +610,17 @@ test("managed source sheets must match the chosen year, season and form kind", a
 test("a failed merged-sheet export retries its saved snapshot and never marks a newer period with an old result", async () => {
   await apply((await preview()).previewId as string);
   const snapshot = readActivities();
+  assert.equal(currentRosterExportStatus(snapshot)?.state, "queued");
+  assert.ok(currentRosterExportStatus(snapshot)?.queuedAt);
   fail = true;
   assert.deepEqual(await drainRosterExports(), { attempted: 1, completed: 0 });
   let saved = readActivities();
   assert.equal(saved.rosterExports![0].status, "pending");
   assert.equal(saved.roster!.mergedSpreadsheetUrl, undefined);
+  const retry = currentRosterExportStatus(saved);
+  assert.equal(retry?.state, "retrying");
+  assert.ok(retry && retry.nextAttemptAt! > retry.checkedAt);
+  assert.equal(retry?.error, "outage");
   saved.rosterExports![0].nextAttemptAt = 0;
   saved.roster!.term!.season = "autumn";
   writeData("member-activities.json", saved);

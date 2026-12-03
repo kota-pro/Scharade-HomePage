@@ -213,7 +213,7 @@ async function linkAccountRoster(userId: string, relinkId?: string) {
         for (const job of exports) if (job.term.year === source.term.year && job.term.season === source.term.season && job.status !== "done") job.status = "cancelled";
         exports.push({ id: crypto.randomUUID(), term: source.term, revision: data.roster.revision,
           records: structuredClone(data.roster.records), retiredRecords: structuredClone(data.roster.retiredRecords ?? []),
-          status: "pending", attempts: 0, nextAttemptAt: 0 });
+          status: "pending", attempts: 0, nextAttemptAt: 0, queuedAt: Date.parse(at) });
       }
       // Confirm only an active linked answer. Missing/ambiguous names need a person to resolve them.
       const status =
