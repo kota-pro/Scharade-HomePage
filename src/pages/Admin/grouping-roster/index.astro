@@ -363,11 +363,24 @@ const linkedCount = accounts.filter(
                   : saveStatus(currentExport)}
               </span>
             </p>
-            <progress
-              data-save-progress
-              hidden={!waiting}
-              aria-label="統合名簿のGoogle保存"
-            />
+            <div
+              class="roster-save-progress"
+              data-save-progress-row
+              hidden={!waiting && save.state !== "saved"}
+            >
+              <progress
+                data-save-progress
+                max="100"
+                value={save.state === "saved" ? 100 : 0}
+                aria-label="統合名簿のGoogle保存"
+                aria-valuetext={
+                  save.state === "saved" ? "100% 保存完了" : "0%（目安）"
+                }
+              />
+              <span data-save-percent aria-hidden="true">
+                {save.state === "saved" ? "100%" : "0%"}
+              </span>
+            </div>
             <p data-save-time />
             <p
               data-save-detail
@@ -700,10 +713,38 @@ const linkedCount = accounts.filter(
     flex-wrap: wrap;
     gap: 0.3rem 0.75rem;
   }
+  .roster-save-progress {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: min(100%, 32rem);
+  }
   [data-save-progress] {
-    display: block;
-    width: min(100%, 30rem);
-    height: 1rem;
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 0.65rem;
+    overflow: hidden;
+    border: 1px solid #767676;
+    border-radius: 999px;
+    background: #fff;
+    accent-color: #111;
+    direction: ltr;
+  }
+  [data-save-progress]::-webkit-progress-bar {
+    background: #fff;
+  }
+  [data-save-progress]::-webkit-progress-value {
+    background: #111;
+  }
+  [data-save-progress]::-moz-progress-bar {
+    background: #111;
+  }
+  [data-save-percent] {
+    min-width: 4ch;
+    color: #111;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .roster-account-identity small {

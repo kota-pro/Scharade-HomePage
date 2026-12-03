@@ -26,7 +26,9 @@ if (panel?.dataset.initialState) {
       '[data-save-retry] [name="exportId"]',
     )!,
     label: panel.querySelector<HTMLElement>("[data-save-state]")!,
+    progressRow: panel.querySelector<HTMLElement>("[data-save-progress-row]")!,
     progress: panel.querySelector<HTMLProgressElement>("[data-save-progress]")!,
+    percent: panel.querySelector<HTMLElement>("[data-save-percent]")!,
     time: panel.querySelector<HTMLElement>("[data-save-time]")!,
     detail: panel.querySelector<HTMLElement>("[data-save-detail]")!,
     network: panel.querySelector<HTMLElement>("[data-save-network]")!,
@@ -35,6 +37,28 @@ if (panel?.dataset.initialState) {
   };
   let status: SaveStatus = JSON.parse(panel.dataset.initialState);
   let receivedAt = Date.now();
+  let queuedAt = status.queuedAt ?? status.checkedAt;
+  function renderProgress() {
+    const elapsed = Math.max(
+      0,
+      status.checkedAt + Date.now() - receivedAt - queuedAt,
+    );
+    // Google reports completion, but no partial progress. The estimate must
+    // leave room for slow requests and retries until completion is confirmed.
+    const saved = status.state === "saved";
+    const estimate = saved
+      ? 100
+      : Math.min(99, (100 * elapsed) / (elapsed + 4000));
+    const value = Math.max(parts.progress.value, estimate);
+    parts.progress.value = value;
+    const text = `${Math.floor(value)}%`;
+    if (parts.percent.textContent === text) return;
+    parts.percent.textContent = text;
+    parts.progress.setAttribute(
+      "aria-valuetext",
+      saved ? "100% 保存完了" : `${text}（目安）`,
+    );
+  }
   function renderTime() {
     const now = status.checkedAt + Date.now() - receivedAt;
     const elapsed =
@@ -64,7 +88,9 @@ if (panel?.dataset.initialState) {
     parts.retryId.value = status.id;
     if (parts.label.textContent !== labels[status.state])
       parts.label.textContent = labels[status.state];
-    parts.progress.hidden = !isWaiting(status.state);
+    parts.progressRow.hidden =
+      !isWaiting(status.state) && status.state !== "saved";
+    renderProgress();
     parts.retry.hidden = !["retrying", "failed", "outdated"].includes(
       status.state,
     );
@@ -80,6 +106,11 @@ if (panel?.dataset.initialState) {
     renderTime();
   }
   const timer = window.setInterval(renderTime, 1000);
+  const progressTimer = window.setInterval(renderProgress, 200);
+  const stopTimers = () => {
+    window.clearInterval(timer);
+    window.clearInterval(progressTimer);
+  };
   async function refresh() {
     try {
       const response = await fetch("/api/admin/grouping-roster/status", {
@@ -90,14 +121,21 @@ if (panel?.dataset.initialState) {
       const result = (await response.json()) as { export: SaveStatus | null };
       if (!result.export) {
         parts.label.textContent = "現在の保存記録はありません";
-        parts.progress.hidden = true;
+        parts.progressRow.hidden = true;
         parts.time.hidden = true;
         parts.detail.hidden = true;
         parts.retry.hidden = true;
         parts.link.hidden = true;
         parts.network.hidden = true;
-        window.clearInterval(timer);
+        stopTimers();
         return;
+      }
+      if (
+        status.id !== result.export.id ||
+        status.queuedAt !== result.export.queuedAt
+      ) {
+        queuedAt = result.export.queuedAt ?? result.export.checkedAt;
+        parts.progress.value = 0;
       }
       status = result.export;
       receivedAt = Date.now();
@@ -107,9 +145,9 @@ if (panel?.dataset.initialState) {
       parts.network.hidden = false;
     }
     if (isWaiting(status.state)) window.setTimeout(refresh, 3000);
-    else window.clearInterval(timer);
+    else stopTimers();
   }
   render();
   if (isWaiting(status.state)) void refresh();
-  else window.clearInterval(timer);
+  else stopTimers();
 }

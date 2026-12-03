@@ -687,6 +687,12 @@ test("two-source roster preview shows explicit declines and grade changes, appli
       exact: true,
     }),
   ).toBeVisible({ timeout: 15000 });
+  const progress = page.getByRole("progressbar", {
+    name: "統合名簿のGoogle保存",
+  });
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveJSProperty("value", 100);
+  await expect(page.locator("[data-save-percent]")).toHaveText("100%");
   const saveResponse = await page.request.get(
     "/api/admin/grouping-roster/status",
   );
