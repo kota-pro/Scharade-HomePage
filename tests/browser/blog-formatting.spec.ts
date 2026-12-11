@@ -233,3 +233,40 @@ test("the toolbar shows caret colors and sizes and applies picker input immediat
   await expect(value).toHaveText("混在");
   await expect(size).toHaveValue("");
 });
+
+test("selecting all body text and changing only its color persists through save and public display", async ({ page }) => {
+  await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  expect((await fixtureLogin(page.request, "/api/auth/login", {
+    headers: { Origin: origin }, data: { email: "planner@example.invalid", password: "fixture-password-123" },
+  })).status()).toBe(200);
+  await page.goto("/Management/blog/edit/post");
+  const editor = page.getByRole("textbox", { name: "本文", exact: true });
+  const originalBody = await editor.innerHTML();
+  const text = "文章全体の文字色を変更します";
+  try {
+    await restoreArticle(page, `<p>${text}</p>`);
+    await page.reload();
+    for (const [color, computed] of [["#cc3366", "rgb(204, 51, 102)"], ["#2277aa", "rgb(34, 119, 170)"]]) {
+      await editor.click();
+      await editor.press("ControlOrMeta+a");
+      await page.getByLabel("文字色を選ぶ", { exact: true }).fill(color);
+      expect((await textStyle(editor, text)).color).toBe(computed);
+      await expect(editor).toHaveText(text);
+      const saving = page.waitForResponse(response => new URL(response.url()).pathname === "/api/member/blog/articles/post" && response.request().method() === "PATCH");
+      await page.getByRole("button", { name: "公開内容を更新", exact: true }).click();
+      const response = await saving;
+      expect(response.status()).toBe(200);
+      const payload = response.request().postDataJSON();
+      expect(payload.body).toContain(`color: ${color}`);
+      await expect(page).toHaveURL(/saved=1/);
+      await page.reload();
+      expect((await textStyle(editor, text)).color).toBe(computed);
+      await page.goto("/posts/test-post");
+      expect((await textStyle(page.locator(".post-body"), text)).color).toBe(computed);
+      await page.goto("/Management/blog/edit/post");
+      expect((await textStyle(editor, text)).color).toBe(computed);
+    }
+  } finally {
+    await restoreArticle(page, originalBody);
+  }
+});

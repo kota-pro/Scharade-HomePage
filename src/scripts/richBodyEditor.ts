@@ -220,7 +220,9 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   }
 
   function setColor(value: string) {
-    if (body.contains(document.activeElement)) remember();
+    // Native color controls can take focus before the selectionchange event.
+    // Capture a selection still inside this editor before restoring focus.
+    remember();
     restore();
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand("foreColor", false, value);
