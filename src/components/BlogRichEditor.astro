@@ -4,8 +4,9 @@ import type { BodyMediaScope } from "../types/bodyMedia";
 import type { SiteBodyMode } from "../lib/siteBodyFields";
 import BlogToolIcon from "./BlogToolIcon.astro";
 import "../styles/ContentManagement.css";
-interface Props { body: string; options: BlogEditorOptions; label?: string; name?: string; required?: boolean; scope?: BodyMediaScope; siteMode?: SiteBodyMode }
-const { body, options, label = "本文", name, required = false, scope, siteMode } = Astro.props;
+import "../styles/BlogTypography.css";
+interface Props { body: string; options: BlogEditorOptions; label?: string; name?: string; required?: boolean; scope?: BodyMediaScope; siteMode?: SiteBodyMode; article?: boolean }
+const { body, options, label = "本文", name, required = false, scope, siteMode, article = false } = Astro.props;
 const groups = [
   [{ value: "bold", label: "太字" }, { value: "italic", label: "斜体" }, { value: "underline", label: "下線" }, { value: "strikeThrough", label: "取り消し線" }, { value: "inline-code", label: "インラインコード" }],
   [{ value: "justifyLeft", label: "左揃え" }, { value: "justifyCenter", label: "中央揃え" }, { value: "justifyRight", label: "右揃え" }],
@@ -88,7 +89,7 @@ const insertionActions = siteMode === "inline" ? [] : siteMode ? insertions.filt
       <BlogToolIcon kind="collapse" class="blog-collapse-icon" />
     </button>
   </div>
-  <div class="blog-rich-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} aria-required={required || undefined} data-rich-body set:html={body}></div>
+  <div class:list={["blog-rich-body", { "blog-article-body": article }]} contenteditable="true" role="textbox" aria-multiline="true" aria-label={label} aria-required={required || undefined} data-rich-body set:html={body}></div>
   <p class="content-management-status" data-rich-status role="status"></p>
 </div>
 

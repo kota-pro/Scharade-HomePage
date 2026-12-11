@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { fixtureLogin } from "./fixture-auth";
 
@@ -213,7 +214,7 @@ test("the toolbar shows caret colors and sizes and applies picker input immediat
     await selectText(editor, "標準の文字");
     await editor.press("ArrowLeft");
     await expect(color).toHaveValue("#000000");
-    await expect(size).toHaveValue("16px");
+    await expect(size).toHaveValue(width > 780 ? "20px" : "14px");
   }
   await selectText(editor, "緑の文字");
   await color.evaluate(input => {
@@ -265,6 +266,76 @@ test("selecting all body text and changing only its color persists through save 
       expect((await textStyle(page.locator(".post-body"), text)).color).toBe(computed);
       await page.goto("/Management/blog/edit/post");
       expect((await textStyle(editor, text)).color).toBe(computed);
+    }
+  } finally {
+    await restoreArticle(page, originalBody);
+  }
+});
+
+test("colors on entire blocks and emphasized text are serialized as the spans accepted by microCMS", async ({ page }) => {
+  await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  expect((await fixtureLogin(page.request, "/api/auth/login", {
+    headers: { Origin: origin }, data: { email: "planner@example.invalid", password: "fixture-password-123" },
+  })).status()).toBe(200);
+  await page.goto("/Management/blog/edit/post");
+  const editor = page.getByRole("textbox", { name: "本文", exact: true });
+  const originalBody = await editor.innerHTML();
+  const cases = [
+    ["色付きの見出し", "rgb(204, 51, 102)"],
+    ["太字全体", "rgb(34, 119, 170)"],
+    ["別の色の斜体", "rgb(22, 160, 133)"],
+    ["色付きリンク", "rgb(136, 68, 34)"],
+    ["リストの文字", "rgb(34, 119, 170)"],
+  ];
+  try {
+    await editor.evaluate(body => {
+      body.innerHTML = '<h1 style="color:#cc3366">色付きの見出し</h1><p style="color:#2277aa"><strong>太字全体</strong><em style="color:#16a085">別の色の斜体</em><a href="https://example.com" style="color:#884422">色付きリンク</a></p><ul style="color:#2277aa"><li>リストの文字</li></ul>';
+      body.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saving = page.waitForResponse(response => new URL(response.url()).pathname === "/api/member/blog/articles/post" && response.request().method() === "PATCH");
+    await page.getByRole("button", { name: "公開内容を更新", exact: true }).click();
+    const response = await saving;
+    expect(response.status()).toBe(200);
+    const payload = response.request().postDataJSON();
+    const coloredTags = await page.evaluate(html => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll<HTMLElement>("[style]")].filter(element => element.style.color).map(element => element.localName), payload.body);
+    expect(coloredTags).toEqual(cases.map(() => "span"));
+    const payloadPath = test.info().outputPath("cms-color-payload.html");
+    await writeFile(payloadPath, payload.body);
+    await test.info().attach("cms-color-payload", { path: payloadPath, contentType: "text/html" });
+    await expect(page).toHaveURL(/saved=1/);
+    await page.reload();
+    for (const [text, color] of cases) expect((await textStyle(editor, text)).color).toBe(color);
+    expect(Number((await textStyle(editor, "太字全体")).weight)).toBeGreaterThanOrEqual(700);
+    expect((await textStyle(editor, "別の色の斜体")).italic).toBe("italic");
+    await page.goto("/posts/test-post");
+    for (const [text, color] of cases) expect((await textStyle(page.locator(".post-body"), text)).color).toBe(color);
+  } finally {
+    await restoreArticle(page, originalBody);
+  }
+});
+
+test("editor headings and text use the same typography as the public article on desktop and phone", async ({ page }) => {
+  await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  expect((await fixtureLogin(page.request, "/api/auth/login", {
+    headers: { Origin: origin }, data: { email: "planner@example.invalid", password: "fixture-password-123" },
+  })).status()).toBe(200);
+  await page.goto("/Management/blog/edit/post");
+  const editor = page.getByRole("textbox", { name: "本文", exact: true });
+  const originalBody = await editor.innerHTML();
+  const styles = (root: Locator) => root.evaluate(body => [...body.querySelectorAll("h1,h2,h3,h4,h5,p,li,strong,em,u,s,blockquote,pre,code")].map(element => {
+    const css = getComputedStyle(element);
+    return Object.fromEntries(["font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "color", "text-decoration-line", "text-align", "margin-top", "margin-bottom"].map(property => [property, css.getPropertyValue(property)]));
+  }));
+  try {
+    await restoreArticle(page, '<h1>見出し1</h1><h2>見出し2</h2><h3>見出し3</h3><h4>見出し4</h4><h5>見出し5</h5><p>段落の本文 <strong>太字</strong> <em>斜体</em> <u>下線</u> <s>取り消し線</s> <span style="color:#cc3366">文字色</span></p><ul><li>箇条書き</li></ul><ol><li>番号付き</li></ol><blockquote>引用の文章</blockquote><pre><code>const sample = 1;</code></pre>');
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/Management/blog/edit/post");
+      const editing = await styles(editor);
+      await showEditor(editor);
+      if (test.info().project.name === "chromium") await editor.screenshot({ path: test.info().outputPath(`typography-${width}.png`) });
+      await page.goto("/posts/test-post");
+      expect(editing).toEqual(await styles(page.locator(".post-body")));
     }
   } finally {
     await restoreArticle(page, originalBody);

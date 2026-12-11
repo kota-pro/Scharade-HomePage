@@ -1,0 +1,115 @@
+/* The article and its editor share the public typography at each viewport width. */
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body {
+  color: #000;
+  font-family: "zen-krenaido-regular", "zen-old-mincho-regular", "zen-kaku-gothic-new-light", "zen-kaku-gothic-new-regular", "zen-kaku-gothic-new-medium", "zen-kaku-gothic-new-bold", "zen-kaku-gothic-new-black", "ta-koigokoro-regular", "grandiflora-one-regular";
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body :is(h1, h2, h3, h4, h5, h6, p) { margin: 0 0 1.5em; font-weight: 400; text-wrap: wrap; }
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body :is(h4, h5, h6) { font-family: inherit; font-style: normal; line-height: inherit; letter-spacing: inherit; }
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h4 { font-size: 1em; }
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h5 { font-size: .83em; }
+:is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h6 { font-size: .67em; }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body * {
+    margin-bottom: 1.5em;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h1 {
+    color: #000;
+    font-family: YakuHanMP, "Zen Old Mincho";
+    font-size: 32px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: 3.6px;
+    margin-top: 1.5em;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h2 {
+    color: #000;
+    font-family: YakuHanMP, "Zen Old Mincho";
+    font-size: 22px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: 3.3px;
+    margin-top: 1em;
+    margin-bottom: 1em;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h3 {
+    color: #000;
+    font-family: YakuHanMP, "Zen Old Mincho";
+    font-size: 20px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: 3px;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body p {
+    color: #000;
+    font-family: YakuHanRP, "Zen Kurenaido";
+    font-size: 20px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: 3px;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body ul {
+    list-style-type: disc;
+    margin: 0 0 1.5em 5em;
+    padding: 0;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body ol {
+    list-style-type: decimal;
+    margin: 0 0 1.5em 5em;
+    padding: 0;
+  }
+
+  :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body li {
+    color: #000;
+    font-family: YakuHanRP, "Zen Kurenaido";
+    font-size: 20px;
+    font-style: normal;
+    font-weight: 400;
+    line-height: normal;
+    letter-spacing: 3px;
+    margin-bottom: 0.5em;
+  }
+
+
+@media screen and (max-width: 780px) {
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body p {
+      font-size: 14px;
+      letter-spacing: 2px;
+    }
+
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h1 {
+      font-size: 20px;
+    }
+
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h2 {
+      font-size: 18px;
+    }
+
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body h3 {
+      font-size: 16px;
+    }
+
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body ul,
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body ol {
+      margin-left: 1.5em;
+    }
+
+    :is(.post-body, [data-blog-editor] .blog-rich-body).blog-article-body li {
+      font-size: 14px;
+      letter-spacing: 2px;
+    }
+
+}

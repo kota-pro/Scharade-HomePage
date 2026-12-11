@@ -277,6 +277,31 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
       span.append(...element.childNodes);
       element.replaceWith(span);
     }
+    if (body.classList.contains("blog-article-body")) {
+      // microCMS reads text color only from spans. Browsers may color an entire
+      // paragraph, heading, link or emphasis element when all its text is selected.
+      const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+      const textNodes: Text[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) textNodes.push(node as Text);
+      for (const node of textNodes) {
+        for (let element = node.parentElement; element; element = element.parentElement) {
+          const color = element.style.color;
+          if (!color) continue;
+          if (element !== node.parentElement || element.localName !== "span") {
+            const span = document.createElement("span");
+            span.style.color = color;
+            node.replaceWith(span);
+            span.append(node);
+          }
+          break;
+        }
+      }
+      for (const element of [copy, ...copy.querySelectorAll<HTMLElement>("[style]")]) {
+        if (element.localName === "span") continue;
+        element.style.removeProperty("color");
+        if (!element.style.length) element.removeAttribute("style");
+      }
+    }
     for (const element of copy.querySelectorAll<HTMLElement>("[style]")) {
       const color = element.style.color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
       const style = element.getAttribute("style")!;

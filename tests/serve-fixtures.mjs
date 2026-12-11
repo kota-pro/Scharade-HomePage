@@ -36,6 +36,14 @@ Object.assign(process.env, {
   CLUB_FORMS_GAS_URL: "https://script.google.com/macros/s/club-fixture/exec",
   CLUB_FORMS_WEBHOOK_SECRET: "fixture-club-secret-at-least-32-characters",
 });
+// The real rich-editor WRITE API recognizes text colors on spans, not on
+// paragraphs, headings or emphasis tags. Model that conversion on CMS writes.
+function cmsColorHtml(html) {
+  return html.replace(/<([a-z][a-z0-9]*)\b[^>]*>/gi, (tag, name) => name.toLowerCase() === "span" ? tag : tag.replace(/\sstyle="([^"]*)"/i, (_attribute, style) => {
+    const kept = style.split(";").filter(declaration => !/^\s*color\s*:/i.test(declaration)).join(";").trim();
+    return kept ? ` style="${kept}"` : "";
+  }));
+}
 const now = new Date().toISOString();
 const passwordHash = hashPassword("fixture-password-123");
 const users = [
@@ -483,6 +491,7 @@ globalThis.fetch = async (input, options = {}) => {
         if (method === "PUT" && url.searchParams.get("status") === "draft") {
           if (post) return Response.json({}, { status: 400 });
           post = { id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...JSON.parse(options.body) };
+          if (typeof post.body === "string") post.body = cmsColorHtml(post.body);
           post.pictures = (post.pictures ?? []).map(url => ({ url, width: 480, height: 320 }));
           blogs.push(post);
           blogStates.set(id, { status: ["DRAFT"] });
@@ -491,6 +500,7 @@ globalThis.fetch = async (input, options = {}) => {
         if (!post) return Response.json({}, { status: 404 });
         if (method === "PATCH") {
           const changes = JSON.parse(options.body);
+          if (typeof changes.body === "string") changes.body = cmsColorHtml(changes.body);
           if (changes.pictures) changes.pictures = changes.pictures.map(url => ({ url, width: 480, height: 320 }));
           const updatedAt = updateTime(post);
           Object.assign(post, changes, { updatedAt });

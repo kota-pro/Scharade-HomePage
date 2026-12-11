@@ -104,7 +104,7 @@ const accounts = new Map(authors ? readUsers().map(account => [account.id, accou
       </div>
     </div>}
   </section>
-  <BlogRichEditor body={sanitizeArticleHtml(post?.body ?? "")} options={options} />
+  <BlogRichEditor body={sanitizeArticleHtml(post?.body ?? "")} options={options} article />
   {draft?.returnReason && <section class="content-management-panel" aria-label="差し戻し理由">
     <h3>差し戻し理由</h3>
     <p style="white-space:pre-wrap">{draft.returnReason}</p>
