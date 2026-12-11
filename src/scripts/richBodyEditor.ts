@@ -2,7 +2,7 @@ import { apiErrorMessage, readApiResponse } from "./apiResponse";
 import { blogEmbedLink, readBlogEmbed } from "../lib/blogEmbeds";
 import { changeBlogTable, newBlogTable } from "./blogTable";
 import { blogClipboardHtml } from "./blogClipboard";
-import { introductionTag } from "../utils/portfolioIntroduction";
+import { introductionColor, introductionTag } from "../utils/portfolioIntroduction";
 
 import { bodyMediaPath, type BodyMediaScope } from "../types/bodyMedia";
 import type { SiteBodyMode } from "../lib/siteBodyFields";
@@ -36,6 +36,9 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   const tableMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="table"]');
   const expand = rich.querySelector<HTMLButtonElement>("[data-rich-expand]")!;
   const blockMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="block"]');
+  const colorMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="color"]');
+  const sizeMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="size"]');
+  const colorInput = rich.querySelector<HTMLInputElement>("[data-rich-color]");
   const unlink = dialog.querySelector<HTMLButtonElement>("[data-rich-unlink]")!;
   const mediaLibrary = dialog.querySelector<HTMLDetailsElement>("[data-rich-media-library]")!;
   const mediaQuery = mediaLibrary.querySelector<HTMLInputElement>("[data-media-query]")!;
@@ -73,10 +76,84 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     return targetElement()?.closest<HTMLTableCellElement>("td,th") ?? null;
   }
 
+  function presentationAt(node: Node) {
+    const element = node instanceof Element ? node : node.parentElement!;
+    const css = getComputedStyle(element);
+    let size = "";
+    for (let parent: Element | null = element; parent && body.contains(parent); parent = parent.parentElement) {
+      if (parent instanceof HTMLElement && parent.style.fontSize) {
+        size = parent.style.fontSize;
+        break;
+      }
+      if (parent.localName === "font" && parent.hasAttribute("size")) break;
+    }
+    return {
+      color: introductionColor(css.color),
+      size: size || `${Math.round(parseFloat(css.fontSize) * 1000) / 1000}px`,
+    };
+  }
+
+  function reflectSelect(menu: HTMLSelectElement | null, value: string | null) {
+    if (!menu) return;
+    let current = menu.querySelector<HTMLOptionElement>("[data-rich-current-value]");
+    if (!value) {
+      menu.value = "";
+      menu.options[0].textContent = "混在";
+      return;
+    }
+    menu.options[0].textContent = menu === colorMenu ? "文字色" : "文字サイズ";
+    const existing = [...menu.options].find(option => !option.hasAttribute("data-rich-current-value") &&
+      (menu === colorMenu ? introductionColor(option.value) : option.value) === value);
+    if (existing) {
+      menu.value = existing.value;
+      current?.remove();
+    } else {
+      if (!current) {
+        current = document.createElement("option");
+        current.dataset.richCurrentValue = "";
+        menu.append(current);
+      }
+      current.value = value;
+      current.textContent = value;
+      menu.value = value;
+    }
+  }
+
+  function reflectPresentation(range: Range) {
+    const styles: ReturnType<typeof presentationAt>[] = [];
+    if (range.collapsed) styles.push(presentationAt(range.startContainer));
+    else {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent || !range.intersectsNode(node)) continue;
+        if (node === range.startContainer && range.startOffset === node.textContent.length) continue;
+        if (node === range.endContainer && range.endOffset === 0) continue;
+        styles.push(presentationAt(node));
+      }
+    }
+    if (!styles.length) styles.push(presentationAt(range.startContainer));
+    let color = styles.every(style => style.color === styles[0].color) ? styles[0].color : null;
+    const size = styles.every(style => style.size === styles[0].size) ? styles[0].size : null;
+    if (range.collapsed && document.activeElement === body) {
+      color = introductionColor(document.queryCommandValue("foreColor")) || color;
+    }
+    reflectSelect(colorMenu, color);
+    reflectSelect(sizeMenu, size);
+    if (colorInput) {
+      colorInput.value = color || "#000000";
+      colorInput.title = color ? `文字色 ${color}` : "文字色が混在しています";
+      const picker = colorInput.closest<HTMLElement>(".blog-color-picker")!;
+      picker.style.setProperty("--blog-current-color", color || "#000000");
+      picker.toggleAttribute("data-mixed", !color);
+      rich.querySelector<HTMLElement>("[data-rich-color-value]")!.textContent = color || "混在";
+    }
+  }
+
   function remember() {
     const range = currentRange();
     if (!range) return;
     savedRange = range.cloneRange();
+    reflectPresentation(range);
     if (blockMenu) {
       const blockAt = (node: Node) => {
         const element = node instanceof Element ? node : node.parentElement;
@@ -146,14 +223,20 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     if (body.contains(document.activeElement)) remember();
     restore();
     document.execCommand("styleWithCSS", false, "true");
-    execute("foreColor", value);
+    document.execCommand("foreColor", false, value);
     document.execCommand("styleWithCSS", false, "false");
+    remember();
+    body.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function setFontSize(value: string) {
     // The native change preserves existing color, links and inline formatting.
     if (body.contains(document.activeElement)) remember();
     execute("fontSize", "7");
+    const range = currentRange();
+    const start = range && { node: range.startContainer, offset: range.startOffset };
+    const end = range && { node: range.endContainer, offset: range.endOffset };
+    const replacements = new Map<Node, Node>();
     for (const element of body.querySelectorAll<HTMLElement>('font[size="7"], span[style]')) {
       if (element.tagName === "FONT") {
         const span = document.createElement("span");
@@ -161,11 +244,23 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
         span.style.fontSize = value;
         if (element.getAttribute("color")) span.style.color = element.getAttribute("color")!;
         span.append(...element.childNodes);
+        replacements.set(element, span);
         element.replaceWith(span);
       } else if (["xxx-large", "-webkit-xxx-large"].includes(element.style.fontSize)) {
         element.style.fontSize = value;
       }
     }
+    if (start && end) {
+      const startNode = replacements.get(start.node) ?? start.node;
+      const endNode = replacements.get(end.node) ?? end.node;
+      if (body.contains(startNode) && body.contains(endNode)) {
+        const selection = document.createRange();
+        selection.setStart(startNode, start.offset);
+        selection.setEnd(endNode, end.offset);
+        select(selection);
+      }
+    }
+    remember();
     body.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
@@ -252,13 +347,15 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     button.addEventListener("mousedown", event => event.preventDefault());
     button.addEventListener("click", () => formatting(button.dataset.richCommand!));
   }
-  rich.querySelector<HTMLInputElement>("[data-rich-color]")?.addEventListener("change", event => {
-    setColor((event.target as HTMLInputElement).value);
-  });
+  for (const eventName of ["input", "change"]) {
+    colorInput?.addEventListener(eventName, event => {
+      setColor((event.target as HTMLInputElement).value);
+    });
+  }
   for (const control of rich.querySelectorAll<HTMLSelectElement>("[data-rich-select]")) {
     control.addEventListener("change", () => {
       const value = control.value;
-      if (control !== blockMenu) control.value = "";
+      if (control !== blockMenu && control !== colorMenu && control !== sizeMenu) control.value = "";
       if (!value) return;
       switch (control.dataset.richSelect) {
         case "block": execute("formatBlock", value); break;

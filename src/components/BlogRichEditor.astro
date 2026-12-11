@@ -43,16 +43,16 @@ const insertionActions = siteMode === "inline" ? [] : siteMode ? insertions.filt
       {group.map(({value, label}) => <button type="button" data-rich-command={value} aria-label={label} title={label}><BlogToolIcon kind={value} /></button>)}
     </div>)}
     <div class="blog-tool-group">
-      {!options.presetColorsOnly && <label class="blog-color-picker" title="文字色を選ぶ"><BlogToolIcon kind="color" /><input type="color" value="#222222" data-rich-color aria-label="文字色を選ぶ" /></label>}
-      {options.colors.length > 0 && <div class="blog-tool-select blog-tool-select-icon">
+      {!options.presetColorsOnly && <label class="blog-color-picker" title="文字色を選ぶ"><span class="blog-color-icon"><BlogToolIcon kind="color" /><span class="blog-color-swatch" aria-hidden="true"></span></span><span class="blog-tool-value" data-rich-color-value aria-hidden="true" hidden={options.colors.length > 0}>#000000</span><input type="color" value="#000000" data-rich-color aria-label="文字色を選ぶ" /></label>}
+      {options.colors.length > 0 && <div class="blog-tool-select blog-tool-select-current">
         <BlogToolIcon kind="color" />
         <select data-rich-select="color" aria-label="登録済みの文字色" title="登録済みの文字色">
-          <option value="">登録済みの文字色</option>
+          <option value="">文字色</option>
           {options.colors.map(item => <option value={item.value}>{item.label}</option>)}
         </select>
         <BlogToolIcon kind="chevron" class="blog-tool-chevron" />
       </div>}
-      <div class="blog-tool-select blog-tool-select-icon">
+      <div class="blog-tool-select blog-tool-select-current">
         <BlogToolIcon kind="size" />
         <select data-rich-select="size" aria-label="文字サイズ" title="文字サイズ">
           <option value="">文字サイズ</option>

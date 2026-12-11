@@ -37,6 +37,15 @@ async function selectText(editor: Locator, text = formattedText) {
   }, text);
 }
 
+async function showEditor(editor: Locator) {
+  await editor.evaluate(body => {
+    const rich = body.closest("[data-blog-rich]")!;
+    const header = document.getElementById("header")!;
+    window.scrollTo({ top: scrollY + rich.getBoundingClientRect().top - header.getBoundingClientRect().height - 16, behavior: "instant" });
+    body.scrollTop = 0;
+  });
+}
+
 async function textStyle(root: Locator, text = formattedText) {
   return root.evaluate((body, text) => {
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -123,6 +132,7 @@ test("the block menu follows the caret and retains the heading applied to existi
   });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    await showEditor(editor);
     for (const [tag, value] of [["h1", "h1"], ["h2 strong", "h2"], ["p", "p"]]) {
       await editor.locator(tag).click();
       await expect(blocks).toHaveValue(value);
@@ -166,4 +176,60 @@ test("RGB colors and legacy browser formatting remain visible after an article u
   } finally {
     await restoreArticle(page, originalBody);
   }
+});
+
+test("the toolbar shows caret colors and sizes and applies picker input immediately", async ({ page }) => {
+  await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  expect((await fixtureLogin(page.request, "/api/auth/login", {
+    headers: { Origin: origin }, data: { email: "planner@example.invalid", password: "fixture-password-123" },
+  })).status()).toBe(200);
+  await page.goto("/Management/blog/new");
+  const editor = page.getByRole("textbox", { name: "本文", exact: true });
+  const tools = page.getByRole("group", { name: "本文の編集ツール" });
+  const color = tools.getByLabel("文字色を選ぶ", { exact: true });
+  const preset = tools.getByRole("combobox", { name: "登録済みの文字色" });
+  const size = tools.getByRole("combobox", { name: "文字サイズ", exact: true });
+  const value = tools.locator("[data-rich-color-value]");
+  await editor.evaluate(body => {
+    body.innerHTML = '<p><span style="color:#884422;font-size:120%"><strong>茶色の文字</strong></span> 標準の文字</p><p><span style="color:#16a085;font-size:24px">緑の文字</span></p>';
+    body.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await showEditor(editor);
+    await editor.locator("strong").click();
+    await expect(color).toHaveValue("#884422");
+    await expect(value).toHaveText("#884422");
+    await expect(preset).toHaveValue("#884422");
+    await expect(size).toHaveValue("120%");
+    await expect(tools.locator(".blog-color-swatch")).toHaveCSS("background-color", "rgb(136, 68, 34)");
+    expect(await size.evaluate(el => getComputedStyle(el).color)).not.toBe("rgba(0, 0, 0, 0)");
+    await editor.getByText("緑の文字", { exact: true }).click();
+    await expect(color).toHaveValue("#16a085");
+    await expect(value).toHaveText("#16a085");
+    await expect(preset.locator("option:checked")).toHaveText("#16a085");
+    await expect(size).toHaveValue("24px");
+    await tools.screenshot({ path: test.info().outputPath(`toolbar-${width}.png`) });
+    await selectText(editor, "標準の文字");
+    await editor.press("ArrowLeft");
+    await expect(color).toHaveValue("#000000");
+    await expect(size).toHaveValue("16px");
+  }
+  await selectText(editor, "緑の文字");
+  await color.evaluate(input => {
+    (input as HTMLInputElement).value = "#2277aa";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect((await textStyle(editor, "緑の文字")).color).toBe("rgb(34, 119, 170)");
+  await expect(value).toHaveText("#2277aa");
+  await selectText(editor, "緑の文字");
+  await size.selectOption("120%");
+  await expect(size).toHaveValue("120%");
+  await editor.getByText("緑の文字", { exact: true }).click();
+  await expect(size).toHaveValue("120%");
+  await expect(color).toHaveValue("#2277aa");
+  expect((await textStyle(editor, "緑の文字")).color).toBe("rgb(34, 119, 170)");
+  await editor.press("ControlOrMeta+a");
+  await expect(value).toHaveText("混在");
+  await expect(size).toHaveValue("");
 });

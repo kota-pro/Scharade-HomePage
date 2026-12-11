@@ -189,7 +189,7 @@ test("blog settings sit above a full-width editor and secondary actions use outl
     expect(clientWidth - editorBox.x - editorBox.width).toBeCloseTo(gutter, 0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     const size = tools.getByRole("combobox", { name: "文字サイズ" });
-    await expect(size).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    await expect(size).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
     await expect(size).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     if (width === 1440) {
       const bold = (await tools.getByRole("button", { name: "太字" }).boundingBox())!;
