@@ -1,7 +1,18 @@
 import sanitizeHtml from "sanitize-html";
 import { bodyMediaPath } from "../types/bodyMedia.ts";
-import { introductionTag } from "../utils/portfolioIntroduction.ts";
+import { introductionColor, introductionTag } from "../utils/portfolioIntroduction.ts";
 import type { SiteBodyMode } from "./siteBodyFields.ts";
+
+function normalizeArticleStyles(tagName: string, attributes: Record<string, string>) {
+  const attribs = { ...attributes };
+  if (attribs.style) {
+    attribs.style = attribs.style.replace(/(^|;)\s*(color|background-color)\s*:\s*([^;]+)/gi, (declaration, separator, property, value) => {
+      const color = /^rgb\(/i.test(value.trim()) ? introductionColor(value) : "";
+      return color ? `${separator}${property}:${color}` : declaration;
+    }).replace(/(^|;)\s*text-decoration-line\s*:/gi, "$1text-decoration:");
+  }
+  return { tagName, attribs };
+}
 
 export function safeMediaUrl(value: unknown) {
   if (typeof value !== "string") return "";
@@ -43,11 +54,12 @@ export function sanitizeArticleHtml(value: string, privateMedia = false, siteMod
       "font-weight": [/^(?:normal|bold|[1-9]00)$/],
       "font-style": [/^(?:normal|italic)$/],
       "font-size": privateMedia || siteMode ? [/^[1-9][0-9]?(?:px|pt)$/, /^(?:[1-9]\d?|[12]\d{2}|300)%$/] : [/^(?:[1-9][0-9]{0,2})(?:px|pt|%)$/],
-      "text-decoration": [/^(?:none|underline|line-through)$/],
+      "text-decoration": [/^(?:none|underline|line-through|underline line-through|line-through underline)$/],
       width: [/^(?:[1-9][0-9]{0,3}px|(?:[1-9][0-9]?|100)%)$/],
     } },
     transformTags: {
-      ...(privateMedia || siteMode ? { font: (tagName: string, attrs: Record<string, string>) => introductionTag(tagName, attrs, true) } : {}),
+      "*": normalizeArticleStyles,
+      font: (tagName, attrs) => introductionTag(tagName, attrs, true),
       a: (tagName, attrs) => {
         const href = siteMode ? siteLink(attrs.href ?? "") : attrs.href;
         const attribs: Record<string, string> = {};

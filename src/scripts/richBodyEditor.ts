@@ -2,6 +2,7 @@ import { apiErrorMessage, readApiResponse } from "./apiResponse";
 import { blogEmbedLink, readBlogEmbed } from "../lib/blogEmbeds";
 import { changeBlogTable, newBlogTable } from "./blogTable";
 import { blogClipboardHtml } from "./blogClipboard";
+import { introductionTag } from "../utils/portfolioIntroduction";
 
 import { bodyMediaPath, type BodyMediaScope } from "../types/bodyMedia";
 import type { SiteBodyMode } from "../lib/siteBodyFields";
@@ -34,6 +35,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   const cancel = dialog.querySelector<HTMLButtonElement>("[data-rich-dialog-cancel]")!;
   const tableMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="table"]');
   const expand = rich.querySelector<HTMLButtonElement>("[data-rich-expand]")!;
+  const blockMenu = rich.querySelector<HTMLSelectElement>('[data-rich-select="block"]');
   const unlink = dialog.querySelector<HTMLButtonElement>("[data-rich-unlink]")!;
   const mediaLibrary = dialog.querySelector<HTMLDetailsElement>("[data-rich-media-library]")!;
   const mediaQuery = mediaLibrary.querySelector<HTMLInputElement>("[data-media-query]")!;
@@ -75,6 +77,17 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
     const range = currentRange();
     if (!range) return;
     savedRange = range.cloneRange();
+    if (blockMenu) {
+      const blockAt = (node: Node) => {
+        const element = node instanceof Element ? node : node.parentElement;
+        const block = element?.closest("p,h1,h2,h3,h4,h5,h6,blockquote,li,div");
+        const value = block && body.contains(block) ? block.localName : "p";
+        return ["div", "li"].includes(value) ? "p" : value;
+      };
+      const startBlock = blockAt(range.startContainer);
+      const endBlock = blockAt(range.endContainer);
+      blockMenu.value = startBlock === endBlock ? startBlock : "";
+    }
     if (tableMenu) tableMenu.disabled = !selectedCell();
     for (const button of rich.querySelectorAll<HTMLButtonElement>("[data-rich-command][aria-pressed]")) {
       button.setAttribute("aria-pressed", String(document.queryCommandState(button.dataset.richCommand!)));
@@ -158,6 +171,15 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
 
   function articleHtml() {
     const copy = body.cloneNode(true) as HTMLElement;
+    for (const element of copy.querySelectorAll<HTMLElement>("font")) {
+      const span = document.createElement("span");
+      const attributes = Object.fromEntries([...element.attributes].map(attribute => [attribute.name, attribute.value]));
+      const { attribs } = introductionTag("font", attributes, true);
+      span.style.cssText = element.style.cssText;
+      if (attribs.style) span.style.cssText += ";" + attribs.style;
+      span.append(...element.childNodes);
+      element.replaceWith(span);
+    }
     for (const element of copy.querySelectorAll<HTMLElement>("[style]")) {
       const color = element.style.color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
       const style = element.getAttribute("style")!;
@@ -236,7 +258,7 @@ export function initRichBodyEditor(root: HTMLElement, config: Options = {}) {
   for (const control of rich.querySelectorAll<HTMLSelectElement>("[data-rich-select]")) {
     control.addEventListener("change", () => {
       const value = control.value;
-      control.value = "";
+      if (control !== blockMenu) control.value = "";
       if (!value) return;
       switch (control.dataset.richSelect) {
         case "block": execute("formatBlock", value); break;
